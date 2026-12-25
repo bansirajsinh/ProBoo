@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ProBoo</string>
+    <string name="limit_label">ProBoo app limits</string>
+    <string name="limit_description">Checks app package changes to time focus, apply your limits, show alerts and return Home. No screen text or images are read. Records stay on your device. Turn off at any time.</string>
+    <color name="night">#0B1014</color>
+    <style name="Theme.ProBoo" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorAccent">#A8F078</item>
+    </style>
+    <style name="Theme.ProBoo.Launch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/night</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.ProBoo</item>
+    </style>
+</resources>
