@@ -54,7 +54,7 @@ data class Facts(
 
 @HiltViewModel
 class MainModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     val history: History,
     val tasks: TaskRepository,
     val limits: LimitRepository,

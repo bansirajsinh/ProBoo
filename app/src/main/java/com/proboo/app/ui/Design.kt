@@ -86,29 +86,68 @@ val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
 @Composable fun Modifier.aurora(): Modifier {
     val bg=colors.background
     val nightMode=bg.luminance()<.5f
-    val green=if(nightMode)Color(0xFF245841) else Color(0xFFBAEED4)
-    val blue=if(nightMode)Color(0xFF173B50) else Color(0xFFB8E6F2)
+    val green=if(nightMode)Color(0xFF187568) else Color(0xFF91E9C4)
+    val blue=if(nightMode)Color(0xFF284373) else Color(0xFFACDCF7)
+    val violet=if(nightMode)Color(0xFF6546A1) else Color(0xFFC4BAFF)
+    val sea=if(nightMode)Color(0xFF117C8B) else Color(0xFF7DE5E4)
     return background(bg).drawWithCache {
         val left=Brush.radialGradient(listOf(green.copy(.68f),green.copy(0f)),
             Offset(size.width*.04f,size.height*.05f),size.width*.85f)
         val right=Brush.radialGradient(listOf(blue.copy(.66f),blue.copy(0f)),
             Offset(size.width*1.06f,size.height*.56f),size.width*.92f)
-        onDrawBehind { drawRect(left);drawRect(right) }
+        val violetPool=Brush.radialGradient(listOf(violet.copy(.72f),violet.copy(.21f),violet.copy(0f)),
+            Offset(size.width*.91f,size.height*.94f),size.width*.58f)
+        val reef=Brush.radialGradient(listOf(sea.copy(.66f),sea.copy(0f)),
+            Offset(size.width*.17f,size.height*.96f),size.width*.5f)
+        val gleam=Brush.radialGradient(listOf(blue.copy(.38f),blue.copy(0f)),
+            Offset(size.width*.93f,size.height*.12f),size.width*.51f)
+        onDrawBehind {
+            drawRect(left);drawRect(right);drawRect(gleam);drawRect(violetPool);drawRect(reef)
+        }
     }
 }
 
 @Composable fun Modifier.glass(): Modifier {
     val dark=colors.background.luminance()<.5f
     val shape=RoundedCornerShape(24.dp)
-    val glaze=if(dark)listOf(Color(0xA1304549),Color(0xA615222A),Color(0x9916232C))
-        else listOf(Color(0xF5FFFFFF),Color(0xA6FFFFFF),Color(0xDDFBFFFD))
-    val edge=if(dark) listOf(Color(0x45DAFFF3),Color(0x0DFFFFFF),Color(0x2238BCA8))
-        else listOf(Color.White,Color(0x9982B7A4),Color.White)
-    return clip(shape).background(Brush.linearGradient(glaze)).border(1.dp,Brush.linearGradient(edge),shape)
+    val glaze=if(dark)listOf(Color(0x8143545E),Color(0x8A15222D),Color(0x76243246))
+        else listOf(Color(0xE6FFFFFF),Color(0x90FFFFFF),Color(0xBFFBFFFD))
+    val edge=if(dark) listOf(Color(0x6ADAF9FF),Color(0x10E6FFFF),Color(0x437AC4C1))
+        else listOf(Color.White,Color(0x7782B7A4),Color.White)
+    return clip(shape).background(Brush.linearGradient(glaze)).drawWithCache {
+        val frost=Brush.verticalGradient(listOf(Color.White.copy(if(dark).065f else .32f),Color.Transparent),
+            endY=minOf(size.height,42.dp.toPx()))
+        val shine=Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(.46f),Color.Transparent))
+        onDrawBehind {
+            drawRect(frost)
+            drawLine(shine,Offset(0f,.8.dp.toPx()),Offset(size.width*.68f,.8.dp.toPx()),1.dp.toPx())
+        }
+    }.border(1.dp,Brush.linearGradient(edge),shape)
 }
 @Composable fun Signature(modifier:Modifier=Modifier) {
     Text("made with 🩷 by Bansirajsinh",modifier,
         style=fonts.labelSmall,color=colors.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+}
+
+/** Avoids Material 3 1.4 SnackbarHost's currentRecomposeScope crash inside inline containers. */
+@Composable fun ProSnackbarHost(host: SnackbarHostState, modifier: Modifier = Modifier) {
+    val current = host.currentSnackbarData
+    var displayed by remember { mutableStateOf<SnackbarData?>(null) }
+    if (current != null) displayed = current
+    LaunchedEffect(current) {
+        if (current == null && displayed != null) {
+            kotlinx.coroutines.delay(160)
+            displayed = null
+        }
+    }
+    AnimatedVisibility(
+        visible = current != null,
+        enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.94f),
+        exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f),
+        modifier = modifier
+    ) {
+        displayed?.let { Snackbar(it) }
+    }
 }
 
 @Composable fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {

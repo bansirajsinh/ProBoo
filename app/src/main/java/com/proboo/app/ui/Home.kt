@@ -92,11 +92,11 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
                 }
             }
             if(!active) item("service") {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface)
+                Row(Modifier.fillMaxWidth().glass()
                     .clickable { open("access") }.padding(14.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Symbol(Icons.Rounded.Shield)
-                    Column(Modifier.weight(1f)) { Text("Blocking is inactive",style=fonts.titleSmall); Hint("Open permission centre") }
+                    Column(Modifier.weight(1f)) { Text("Blocking is inactive",style=fonts.titleSmall); Hint("Set up Accessibility") }
                     Icon(Icons.Rounded.ChevronRight,null)
                 }
             }

@@ -1,12 +1,15 @@
 package com.proboo.app.limits
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Activity
+import android.app.Application
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
@@ -59,21 +62,54 @@ class LimitService : AccessibilityService() {
     private var restored = false
     private var warned = false
     private var sent: Pair<String?, Boolean>? = null
-    private var rejected: String? = null
-    private var keyboard: String? = null
+    private var keyboards: Set<String> = emptySet()
     private var launcher: String? = null
+    private var reconcile: Job? = null
+    private var pausedDeadline: Job? = null
+    private var interested = false
+    private var systemShade = false
+    private var observedAt = System.currentTimeMillis()
+    private var justClosed: String? = null
+    private var closedAt = 0L
 
     companion object {
         private val bound = MutableStateFlow(false)
         val connected = bound.asStateFlow()
+        private val previews = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        internal val issue = MutableStateFlow<String?>(null)
+        fun testAlert() { previews.tryEmit(Unit) }
+    }
+
+    // Actual ProBoo activities have lifecycle callbacks. Overlay windows do not.
+    // Ignoring every self-package accessibility event also covers vendor-specific
+    // class names and late accessibility events after removing a banner.
+    private val ownActivities = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(activity: Activity) {
+            if (started && unlocked()) observe(packageName)
+        }
+        override fun onActivityPaused(activity: Activity) {
+            if (started && tip == packageName) {
+                bubble.dismiss()
+                recoverSwitch()
+            }
+        }
+        override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     private val system = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> clearWindow()
-                Intent.ACTION_INPUT_METHOD_CHANGED -> keyboard = repo.keyboard()
-                else -> reconsider()
+                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> recoverSwitch()
+                Intent.ACTION_INPUT_METHOD_CHANGED -> updateKeyboards()
+                else -> {
+                    observedAt = System.currentTimeMillis()
+                    reconsider()
+                }
             }
         }
     }
@@ -83,13 +119,17 @@ class LimitService : AccessibilityService() {
         started = true
         ContextCompat.registerReceiver(this, system, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_DATE_CHANGED)
             addAction(Intent.ACTION_INPUT_METHOD_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         bound.value = true
-        keyboard = repo.keyboard()
+        issue.value = null
+        application.registerActivityLifecycleCallbacks(ownActivities)
+        updateKeyboards()
         launcher = packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
@@ -102,6 +142,7 @@ class LimitService : AccessibilityService() {
                 throw e
             } catch (_: Exception) {
                 bound.value = false
+                issue.value = "Monitoring paused. Check free space and reconnect Accessibility."
                 bubble.dismiss()
                 windows.enter(null)
                 foreground = null
@@ -114,11 +155,67 @@ class LimitService : AccessibilityService() {
                     Toast.LENGTH_LONG).show()
             }
         }
-        scope.launch { repo.rules.collect { reconsider() } }
+        scope.launch {
+            previews.collect {
+                if (started && unlocked()) {
+                    bubble.show("Test alert", "ProBoo can show this banner during your visits.")
+                }
+            }
+        }
+        scope.launch { repo.rules.collect { rules ->
+            interested = rules.any { it.enabled || it.focusBlock || it.nudgeOnly() }
+            if (interested) recoverSwitch() else reconcile?.cancel()
+            reconsider()
+        } }
         scope.launch { focus.blocking.distinctUntilChanged().collect { reconsider() } }
     }
 
     private fun unlocked() = power?.isInteractive == true && keyguard?.isKeyguardLocked == false
+
+    private fun updateKeyboards() {
+        scope.launch { keyboards = withContext(Dispatchers.IO) { repo.keyboards() } }
+    }
+
+    // A finite series after ambiguous transitions, never a permanent polling loop.
+    private fun recoverSwitch() {
+        reconcile?.cancel()
+        if (!started || !interested) return
+        reconcile = scope.launch {
+            for (wait in listOf(700L, 2_500L, 8_000L, 18_000L)) {
+                delay(wait)
+                if (!unlocked() || !started) return@launch
+                if (confirmSwitch()) return@launch
+            }
+        }
+    }
+
+    private suspend fun confirmSwitch(): Boolean {
+        val serial = windows.serial
+        val since = observedAt
+        val found = repo.evidence(tip, since, interrupted && systemShade) ?: return false
+        if (!started || serial != windows.serial || !unlocked()) return true
+        // A duplicate activity transition may have arrived while querying Android.
+        // It already confirms the same package. Do not strand its timer.
+        if (since != observedAt) return false
+        val resumed = found.pkg
+        if (resumed == null) {
+            // A lone pause is ambiguous during rotation. Suppress Home until we have
+            // positive foreground evidence and preserve the current visit identity.
+            if (windows.interrupt()) {
+                bubble.dismiss()
+                signals.trySend(Signal(tip, windows.serial, timer = true))
+                recoverSwitch()
+            }
+            return false
+        }
+        if (resumed in keyboards) return false
+        if (resumed == tip && !interrupted) {
+            observedAt = found.at
+            return false
+        }
+        observe(resumed, found.at)
+        return true
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -127,20 +224,39 @@ class LimitService : AccessibilityService() {
             clearWindow()
             return
         }
-        if (pkg == keyboard) return
-        if (pkg == packageName && bubble.owns(event.className)) return
-        if (pkg == "android" || pkg.endsWith(".systemui") || pkg.contains("permissioncontroller") ||
-            pkg.contains("packageinstaller")) {
-            // Temporary system surfaces never consume another opening or receive a Home action.
-            bubble.dismiss()
-            if (windows.interrupt()) signals.trySend(Signal(tip, windows.serial, timer = true))
+        if (pkg == packageName || pkg in keyboards || pkg.isBlank()) return
+        observe(pkg)
+    }
+
+    private fun observe(pkg: String, at: Long = System.currentTimeMillis()) {
+        if (pkg == justClosed && SystemClock.elapsedRealtime() - closedAt < 450L) {
+            // Ignore outgoing animations, retaining the post-Home evidence baseline
+            // so a real rapid relaunch can still be recovered.
+            recoverSwitch()
             return
         }
-        if (pkg != tip && pkg != launcher) bubble.dismiss()
-        if (windows.enter(pkg)) signals.trySend(Signal(pkg, windows.serial))
+        observedAt = at
+        if (pkg == "android" || pkg.endsWith(".systemui") || pkg.contains("permissioncontroller") ||
+            pkg.contains("packageinstaller")) {
+            systemShade = pkg.endsWith(".systemui")
+            bubble.dismiss()
+            if (windows.interrupt()) signals.trySend(Signal(tip, windows.serial, timer = true))
+            recoverSwitch()
+            return
+        }
+        systemShade = false
+        if (pkg != tip && (pkg != launcher || !bubble.blocked)) bubble.dismiss()
+        justClosed = null
+        if (windows.enter(pkg)) {
+            signals.trySend(Signal(pkg, windows.serial))
+            if (pkg == launcher) recoverSwitch() else reconcile?.cancel()
+        }
     }
 
     private fun clearWindow() {
+        observedAt = System.currentTimeMillis()
+        reconcile?.cancel()
+        justClosed = null
         bubble.dismiss()
         if (windows.enter(null)) signals.trySend(Signal(null, windows.serial))
     }
@@ -185,36 +301,48 @@ class LimitService : AccessibilityService() {
     private suspend fun step(event: Signal) {
         if (event.timer && event.serial != windows.serial) return
         alarm?.cancel()
+        pausedDeadline?.cancel()
         val now = local(event.wall)
         if (!restored) recover(event, now)
         val pkg = event.pkg
         if (foreground != pkg) {
             close(event)
             rule = null
-            rejected = null
             foreground = pkg
             report(null)
         }
         if (pkg == null) return
         if (interrupted && tip == pkg) {
             report(null)
+            // A long open notification shade can outlive the short recovery probes.
+            // Recheck for positive foreground evidence at the original deadline.
+            visit?.let { row ->
+                val left = row.budget - row.measured(event.tick)
+                if (left > 30_000L) pausedDeadline = scope.launch {
+                    delay(left)
+                    if (started && interrupted && unlocked() && tip == pkg) confirmSwitch()
+                }
+            }
             return
         }
-        if (rejected == pkg) return
+        if (event.timer && current(event) && rule != null && confirmSwitch()) return
+        if (event.timer && !current(event)) return
         val r = dao.rule(pkg)
-        if (r == null || r.category == "Essential" || (!r.enabled && !r.focusBlock)) {
+        if (r == null || r.category == "Essential" || (!r.enabled && !r.focusBlock && !r.nudgeOnly())) {
             close(event)
             rule = null
             report(pkg)
             return
         }
         if ((r != rule || visit == null) && !repo.canRestrict(pkg)) {
+            issue.value = "An app was skipped for safety. Refresh the list and check whether it is still available."
             close(event)
             rule = null
             report(pkg)
             return
         }
-        if (rule != r || visit?.bucket != r.bucket(now)) close(event)
+        val first = rule != r
+        if (first || visit?.bucket != r.bucket(now)) close(event)
         rule = r
         val guard = r.guard(now, (r.focusBlock || r.mode == Mode.FOCUS) && focus.focusing())
         if (guard != null) {
@@ -227,7 +355,11 @@ class LimitService : AccessibilityService() {
         if (!r.enabled || !r.timed() || !r.restrictedDay(now)) {
             close(event)
             report(pkg)
-            wake(event, boundary)
+            if (first && r.nudgeOnly()) {
+                val label = repo.label(pkg)
+                if (current(event)) bubble.show(label, "What did you want to do here?  ·  Nudge only")
+            }
+            if (r.enabled) wake(event, boundary)
             return
         }
         val reset = "Resets " + r.nextReset(now).format(DateTimeFormatter.ofPattern(
@@ -282,7 +414,8 @@ class LimitService : AccessibilityService() {
         val before = minOf(r.warning * 1000L, row.budget / 2)
         if (!warned && left <= before && current(event)) {
             warned = true
-            bubble.show("${span(left)} remaining", "Finish what you’re doing.")
+            val label = repo.label(pkg)
+            if (current(event)) bubble.show("${span(left)} remaining", "$label  ·  Finish what you’re doing.")
         }
         val deadline = if (warned || before <= 0) left else (left - before).coerceAtLeast(1)
         wake(event, minOf(deadline, boundary, 60_000L))
@@ -300,22 +433,29 @@ class LimitService : AccessibilityService() {
         report(null)
         val label = repo.label(pkg)
         if (!repo.canRestrict(pkg) || !current(event)) return
-        val done = performGlobalAction(GLOBAL_ACTION_HOME)
-        if (done) {
-            rejected = pkg
-            dao.blocked(BlockedAttempt(pkg = pkg, at = event.wall, reason = refusal.reason))
-        }
-        if (started && (windows.owns(pkg, event.serial) || (tip != null && tip == launcher)) &&
-            unlocked() && !interrupted) {
+        val done = runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
+        if (started && current(event)) {
             bubble.show(label, "${refusal.reason}  ·  ${refusal.detail}", true, refusal.wallet)
         }
+        if (done) {
+            if (windows.returnedHome(pkg, event.serial)) {
+                observedAt = System.currentTimeMillis()
+                justClosed = pkg
+                closedAt = SystemClock.elapsedRealtime()
+                signals.trySend(Signal(null, windows.serial))
+                recoverSwitch()
+            }
+            dao.blocked(BlockedAttempt(pkg = pkg, at = event.wall, reason = refusal.reason))
+        }
         if (!done) {
-            windows.enter(null)
+            clearWindow()
+            issue.value = "Android declined the Home action. Reconnect Accessibility and test again."
             Toast.makeText(this, "ProBoo couldn’t return Home. Please close the app.", Toast.LENGTH_LONG).show()
         }
     }
 
-    override fun onInterrupt() = clearWindow()
+    // Interrupting accessibility feedback does not end the current app visit.
+    override fun onInterrupt() = bubble.dismiss()
 
     override fun onUnbind(intent: Intent?): Boolean {
         disconnect()
@@ -332,6 +472,9 @@ class LimitService : AccessibilityService() {
         started = false
         bound.value = false
         unregisterReceiver(system)
+        application.unregisterActivityLifecycleCallbacks(ownActivities)
+        reconcile?.cancel()
+        pausedDeadline?.cancel()
         bubble.dismiss()
         windows.enter(null)
         alarm?.cancel()

@@ -10,7 +10,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
   <a href="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml">
     <img src="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml/badge.svg" alt="ProBoo Android CI" />
   </a>
-  <img src="https://img.shields.io/badge/Version-1.1.0-8CE94C?style=flat" alt="Version 1.1.0" />
+  <img src="https://img.shields.io/badge/Version-2.0.0-8CE94C?style=flat" alt="Version 2.0.0" />
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
@@ -22,6 +22,10 @@ A personal, offline-first Android productivity app for intentional screen time, 
 ---
 
 ## Highlights
+
+- **Floating glass navigation** with a sliding selection, water-like highlights, high-contrast labels and compact layouts.
+- **Timer completion alerts** for both work and breaks. Ringing alarms show completion controls directly while ProBoo is open. Android controls full-screen delivery when the device is locked. Check **Settings → Permission centre → Full-screen alarms**.
+- **Distraction reminders** appear over marked apps when Accessibility is connected. To enforce a hard limit, enable **Apply limits** for that app, save, and use **Test alert**. Usage access helps reconcile missed switches.
 
 - **100% On-Device & Private** — No sign-in, no telemetry, no ad SDK, no `INTERNET` permission, and `allowBackup="false"`. Your phone is the sole source of truth.
 - **Layered Glass UI** — Dark, Light, and System themes built with Jetpack Compose Material 3, edge-to-edge layout, adaptive navigation, an original clock/checkmark icon, and the bundled **Manrope** typeface.
@@ -69,13 +73,13 @@ ProBoo/
 │       │   ├── MainActivity.kt                    # Single-activity Compose + SplashScreen host
 │       │   ├── data/                              # Room DB, Usage history, Habits, Tone settings
 │       │   ├── domain/                            # Disjoint timeline & daily score logic
-│       │   ├── focus/                             # Timer, ambient sound, atomic reward wallet
+│       │   ├── focus/                             # Timer, FocusAlerts, FocusAlarmActivity & wallet
 │       │   ├── limits/                            # LimitService, rule reducers, alerts & UI
 │       │   ├── tasks/                             # Recurrence, scheduler, RingService & AlarmActivity
 │       │   └── ui/                                # Shell, Design, Home, Analytics, Habits, Planner, Access
 │       ├── main/res/                              # Manrope font, adaptive icon, theme & XML configs
-│       ├── test/                                  # JVM unit tests (45 passing)
-│       └── androidTest/                           # Room migration, navigation, wallet & task tests
+│       ├── test/                                  # JVM unit tests (55 passing)
+│       └── androidTest/                           # Room migration, navigation, focus, wallet & task tests
 ├── benchmark/                                     # Macrobenchmark & baseline profile module
 ├── .github/workflows/android.yml                  # CI workflow (tests, lint, debug & release checks)
 └── licenses/Manrope-OFL.txt                       # Bundled font license
@@ -155,8 +159,8 @@ adb shell am start -n com.proboo.app/.MainActivity
 
 ## Testing
 
-- **JVM Unit Tests:** `45` tests passing (`0` failures) covering timeline interval math, daily score calculation, focus reward math, app limit reducers, reset windows, task scheduling rules, and habit coordination.
-- **Instrumented Android Tests:** Room schema migration tests (`v1 → v2 → v3`), Compose five-tab navigation, concurrent reward wallet claims, limit persistence, and task CRUD/integration tests.
+- **JVM Unit Tests:** `55` tests passing (`0` failures) covering timeline interval math, daily score calculation, focus reward math & alert guards, app limit reducers & switch recovery, reset windows, task scheduling rules, and habit coordination.
+- **Instrumented Android Tests:** `17` tests passing covering Room schema migrations (`v1 → v2 → v3`), Compose five-tab navigation, focus deadline completion, concurrent reward wallet claims, limit persistence, and task CRUD/integration tests.
 - Run connected tests only on a disposable test device or emulator:
   ```bash
   ./gradlew :app:connectedDebugAndroidTest
@@ -176,7 +180,7 @@ adb shell am start -n com.proboo.app/.MainActivity
 ## License & Attribution
 
 - **Font:** [Manrope](licenses/Manrope-OFL.txt) bundled under the SIL Open Font License.
-- **Version:** `1.1.0` (`versionCode 2`) — Personal testing build.
+- **Version:** `2.0.0` (`versionCode 4`) — Personal testing build.
 
 <div align="center">
 

@@ -85,7 +85,12 @@ class HabitCoordinator(private val db: ProDatabase, private val tasks: TaskRepos
             val wanted = snapshot.pending(today).filter { it.alert.remind || it.alert.ring }
                 .associateBy { it.key }
             val current = db.tasks().existingHabitKeys().toSet()
-            for (key in current - wanted.keys) tasks.syncHabit(key, "", null, false, false)
+            for (key in current - wanted.keys) {
+                val id = key.substringBefore('/').toLong()
+                val day = LocalDate.parse(key.substringAfter('/'))
+                val keepActive = day < today && snapshot.alert(id).ring && snapshot.minute(id, day) != null
+                tasks.syncHabit(key, "", null, false, false, keepActive)
+            }
             for ((key, item) in wanted) {
                 val time = item.at(zone)
                 if (time <= now) {

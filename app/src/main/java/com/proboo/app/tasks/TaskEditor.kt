@@ -167,7 +167,7 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                         NumberField("Stop after 1–30 minutes", alarm.maxMinutes) {
                             model.draft = draft.copy(alarm = alarm.copy(maxMinutes = it))
                         }
-                        Small("Requires notifications and exact alarm access. Full-screen alerts depend on Android settings. Check your alarm volume.")
+                        Small("Allow notifications, exact alarms and full-screen alarms. Anyone at the lock screen can see the title, complete, snooze or silence. Descriptions and individual checklist entries stay hidden while locked.")
                     }
                     if (draft.reminder != null || draft.alarm != null) {
                         TextButton(permissions) { Text("Review permissions") }

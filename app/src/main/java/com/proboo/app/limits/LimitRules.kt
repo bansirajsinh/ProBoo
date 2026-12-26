@@ -39,6 +39,7 @@ data class AppLimit(
     val strict: Boolean = false,
     val focusBlock: Boolean = false
 ) : java.io.Serializable {
+    fun nudgeOnly() = !enabled && category in setOf("Distracting", "Social Media", "Entertainment")
     fun counts() = mode in listOf(Mode.COMBINED, Mode.STRICT, Mode.SESSION)
     fun timed() = counts() || mode == Mode.DURATION
     fun totals() = mode == Mode.DURATION || mode == Mode.COMBINED
@@ -165,4 +166,42 @@ internal class Windows {
     }
 
     fun owns(pkg: String, id: Long) = !interrupted && top == pkg && serial == id
+
+    /** Home may succeed without a launcher transition. Clear the old identity immediately
+     * so the very next opening can never inherit a permanent rejection exemption. */
+    fun returnedHome(pkg: String, id: Long): Boolean {
+        if (!owns(pkg, id)) return false
+        return enter(null)
+    }
+}
+
+internal data class Observation(val pkg: String?, val at: Long)
+
+/** Only newer switch evidence may supersede a window. A pause of the old app often
+ * arrives after the next activity has resumed, especially in multi-window mode. */
+internal class ForegroundEvidence(
+    private val previous: String?,
+    private val since: Long,
+    private val allowReturn: Boolean
+) {
+    var latest: Observation? = null
+        private set
+    private var current = previous
+
+    fun resumed(pkg: String, at: Long) {
+        if (pkg.isBlank() || at <= since || at < (latest?.at ?: 0L)) return
+        latest = Observation(pkg, at)
+        current = pkg
+    }
+
+    fun paused(pkg: String, at: Long) {
+        if (pkg != current || at <= since || at < (latest?.at ?: 0L)) return
+        latest = Observation(null, at)
+        current = null
+    }
+
+    fun interacted(pkg: String, at: Long) {
+        // A user interaction alone cannot be used to open another application.
+        if (allowReturn && pkg == previous && current == pkg && latest == null) resumed(pkg, at)
+    }
 }

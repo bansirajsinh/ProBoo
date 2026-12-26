@@ -53,13 +53,16 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
     val totals by repo.totals.collectAsStateWithLifecycle(emptyList())
     val now by repo.clock.collectAsStateWithLifecycle(ZonedDateTime.now())
     val usage by repo.usage.collectAsStateWithLifecycle(emptyList())
+    val usageAccess by repo.hasUsageAccess.collectAsStateWithLifecycle()
+    val issue by LimitService.issue.collectAsStateWithLifecycle()
+    var startEnabled by rememberSaveable { mutableStateOf(false) }
     val byPackage = remember(limits) { limits.associateBy { it.pkg } }
     val daily = remember(usage) { usage.associateBy { it.pkg } }
     val counted = remember(totals) { totals.associateBy { it.pkg to it.bucket } }
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("All apps") }
-    var sort by rememberSaveable { mutableStateOf("Name") }
+    var sort by rememberSaveable { mutableStateOf("Limits first") }
     var sorting by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
@@ -87,10 +90,19 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
         when (sort) {
             "Screen time" -> set.sortedByDescending { daily[it.pkg]?.ms ?: 0L }
             "Openings" -> set.sortedByDescending { daily[it.pkg]?.opens ?: 0 }
-            else -> set
+            "Name" -> set
+            else -> set.sortedBy {
+                val rule = byPackage[it.pkg]
+                when {
+                    rule?.enabled == true -> 0
+                    rule?.nudgeOnly() == true || rule?.focusBlock == true -> 1
+                    else -> 2
+                }
+            }
         }
     }
     val count = apps.count { byPackage[it.pkg]?.enabled == true }
+    val nudges = apps.count { byPackage[it.pkg]?.nudgeOnly() == true }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
@@ -106,13 +118,29 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         contentDescription = null, tint = if (active) colors.primary else colors.error)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (active) "Limits are active" else "Enforcement is off",
+                        Text(when {
+                            !active -> "Enforcement is off"
+                            count == 0 -> "Connected  ·  No daily limits"
+                            else -> "Connected  ·  $count enabled"
+                        },
                             style = type.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(if (active) "$count configured  ·  Tap an app to edit"
-                        else "Tap for the Accessibility setup guide.",
+                        Text(when {
+                            !active -> "Tap to enable ProBoo in Accessibility. Saved rules need this service."
+                            !usageAccess -> "Tap to allow Usage access for reports and missed app switches."
+                            else -> "Usage access on  ·  Tap to manage access"
+                        },
                             style = type.bodySmall, color = colors.onSurfaceVariant)
                     }
                     Icon(Icons.Rounded.ChevronRight, null)
+                }
+            }
+            if (active) {
+                issue?.let { Text(it, color = colors.error, style = type.bodySmall) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (nudges > 0) "$nudges with a nudge only. Set a limit for automatic Home."
+                        else "Tap an app to set a limit. Banners use Accessibility.",
+                        Modifier.weight(1f), style = type.bodySmall, color = colors.onSurfaceVariant)
+                    TextButton({ LimitService.testAlert() }) { Text("Test alert") }
                 }
             }
         }
@@ -144,7 +172,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         Icon(Icons.AutoMirrored.Rounded.Sort, "Sort by $sort")
                     }
                     DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
-                        listOf("Name", "Screen time", "Openings").forEach { key ->
+                        listOf("Limits first", "Name", "Screen time", "Openings").forEach { key ->
                             DropdownMenuItem(
                                 text = { Text(key, color = if (key == sort) colors.primary else colors.onSurface) },
                                 onClick = { sort = key; sorting = false }
@@ -153,7 +181,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                     }
                 }
             }
-            Text("Today  ·  ${visible.size} apps  ·  By ${sort.lowercase()}",
+            Text("Today  ·  ${visible.size} apps  ·  $sort",
                 style = type.labelMedium, color = colors.onSurfaceVariant)
         }
         if (failed || visible.isEmpty()) item("empty") {
@@ -176,7 +204,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
             val summary = counted[app.pkg to rule.bucket(now)] ?: Totals()
             val info = daily[app.pkg]
             Surface(modifier=Modifier.glass(),shape = shape, color = Color.Transparent,
-                contentColor=colors.onSurface, onClick = { selection = app.pkg }) {
+                contentColor=colors.onSurface, onClick = { startEnabled = false; selection = app.pkg }) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppBadge(repo, app)
@@ -189,10 +217,18 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         }
                         Icon(Icons.Rounded.ChevronRight, "Edit ${app.label} limits", tint = colors.onSurfaceVariant)
                     }
-                    Text((info?.let { "${span(it.ms)}  ·  ${it.opens} opens" } ?: "Usage unavailable") +
+                    Text((info?.let { "${span(it.ms)}  ·  ${it.opens} opens" }
+                        ?: if (usageAccess) "No usage recorded" else "Usage access off") +
                         "  ·  ${rule.category}", style = type.bodySmall, color = colors.onSurfaceVariant)
                     if (rule.enabled || rule.focusBlock) Text(rule.status(summary, now),
                         style = type.labelLarge, color = if (active) colors.primary else colors.onSurfaceVariant)
+                    if (!rule.enabled && rule.category != "Essential") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (rule.nudgeOnly()) "Nudge only" else "No daily limit",
+                                Modifier.weight(1f), style = type.labelMedium, color = colors.onSurfaceVariant)
+                            OutlinedButton({ startEnabled = true; selection = app.pkg }) { Text("Set limit") }
+                        }
+                    }
                     if (rule.enabled && rule.timed()) {
                         val share=if(rule.counts())summary.opens.toFloat()/rule.openings
                             else summary.used.toFloat()/(rule.daily*60000)
@@ -211,7 +247,10 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
     }
     val selected = apps.firstOrNull { it.pkg == selection }
     if (selected != null) {
-        LimitEditor(repo, selected, byPackage[selected.pkg] ?: AppLimit(selected.pkg)) { selection = null }
+        val saved = byPackage[selected.pkg] ?: AppLimit(selected.pkg)
+        LimitEditor(repo, selected, if (startEnabled) saved.copy(enabled = true) else saved, active) {
+            selection = null
+        }
     }
 }
 
@@ -240,7 +279,8 @@ private fun AppBadge(repo: LimitRepository, app: InstalledApp) {
 @Composable private fun time(minutes: Int) = ToneSettings.time(LocalContext.current,minutes)
 
 @Composable
-private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLimit, close: () -> Unit) {
+private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLimit, active: Boolean,
+    close: () -> Unit) {
     var r by rememberSaveable(app.pkg) { mutableStateOf(initial) }
     var custom by rememberSaveable(app.pkg) { mutableStateOf(initial.category !in categories) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -286,6 +326,14 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                     } else {
                         Toggle("Apply limits", r.enabled) {
                             r = r.copy(enabled = it, focusBlock = if (r.mode == Mode.FOCUS) it else r.focusBlock)
+                        }
+                        if (!active) {
+                            Text("Enable ProBoo in Accessibility after saving to activate alerts and blocking.",
+                                style = type.bodySmall, color = colors.error)
+                        } else if (!enabled) {
+                            Text(if (r.nudgeOnly()) "A short nudge appears at launch. Turn on Apply limits to end visits automatically."
+                                else "Turn on Apply limits to configure automatic blocking.",
+                                style = type.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (!(r.mode == Mode.FOCUS && enabled)) {
                             Toggle("Block during focus", r.focusBlock) { r = r.copy(focusBlock = it) }
@@ -380,7 +428,12 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                     }
                 }, enabled = valid && !saving,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp)) {
-                    Text(if (saving) "Saving…" else "Save changes")
+                    Text(when {
+                        saving -> "Saving…"
+                        enabled -> "Save limit"
+                        r.nudgeOnly() -> "Save nudge"
+                        else -> "Save changes"
+                    })
                 }
             }
         }

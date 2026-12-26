@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-private const val disclosure = "ProBoo receives app package names and window change times through Android Accessibility. It uses them to time visits, pause selected-app focus, show limit alerts and return Home when your own rules apply. It stores sessions and blocked attempts on this phone. It never reads messages, typed text, screen content or screenshots. Nothing is sent to anyone. You can turn it off in Accessibility settings at any time."
+private const val disclosure = "ProBoo uses Android Accessibility to receive app package names and window change times. It times visits, pauses selected-app focus, shows reminders over apps you mark as distracting and returns Home when your limits apply. Optional Usage access helps verify missed switches. Sessions and blocked attempts stay on this phone. ProBoo never reads messages, typed text, screen content or screenshots. Nothing is shared. Turn it off at any time in Accessibility settings."
 
 @Composable
 private fun PermissionRow(icon:ImageVector,title:String,why:String,on:Boolean,request:()->Unit) {
@@ -94,11 +94,11 @@ fun PermissionCentre(vm:MainModel,active:Boolean) {
         item { PermissionRow(Icons.Rounded.LockClock,"App limits",
             "Find ProBoo app limits in Android Accessibility. This service enforces rules and times selected-app focus.",active) { consent=true } }
         item { PermissionRow(Icons.Rounded.QueryStats,"Usage access",
-            "Select ProBoo and allow usage access to see foreground time and openings. Without it, screen-time reports cannot update.",a.usage) {
+            "Allow usage access for screen-time reports and to help verify app switches that Android Accessibility may miss.",a.usage) {
             launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,uri),Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         } }
         item { PermissionRow(Icons.Rounded.NotificationsNone,"Notifications",
-            "Allow task reminders, alarm controls and focus alerts. Check individual channels if alerts are silent.",a.alerts) {
+            "Allow task, habit, focus and break alerts. Check each alarm channel and enable pop-up alerts if available.",a.alerts) {
             if(Build.VERSION.SDK_INT>=33 && !a.alerts) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             else launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))
         } }
@@ -108,7 +108,7 @@ fun PermissionCentre(vm:MainModel,active:Boolean) {
             else launch(info)
         } }
         item { PermissionRow(Icons.Rounded.Fullscreen,"Full-screen alarms",
-            "Let an incoming task alarm open over the lock screen when Android permits. Otherwise use its notification.",a.full) {
+            "Let ringing alarms and timer completions appear over the lock screen. While unlocked in another app, Android normally shows a banner. Review notification channels too.",a.full) {
             if(Build.VERSION.SDK_INT>=34) launch(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,uri))
             else launch(info)
         } }

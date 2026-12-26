@@ -50,9 +50,9 @@ import java.time.format.DateTimeFormatter
                             val at=next.toInstant().toEpochMilli()
                             require(at>System.currentTimeMillis())
                             val task=TaskOccurrenceEntity(title=title.trim().ifBlank {"Alarm"},start=at,due=at)
-                            vm.tasks.save(Plan(task,alarm=AlarmEntity(0,at),reminder=ReminderEntity(0,at)))
+                            val saved=vm.tasks.save(Plan(task,alarm=AlarmEntity(0,at),reminder=ReminderEntity(0,at)))
                             close()
-                            vm.message.value="Saved in Tasks. Check the alarm status there."
+                            vm.message.value=saved.alarm?.problem ?: saved.reminder?.problem ?: "Alarm saved in Tasks"
                         } finally {saving=false}
                     }
                 }

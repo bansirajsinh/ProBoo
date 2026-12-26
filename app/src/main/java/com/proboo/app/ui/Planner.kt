@@ -63,9 +63,9 @@ private class DragTargets {
 }
 
 @Composable
-private fun DragTargets.sourceModifier(key: String, habit: Habit): Modifier {
-    DisposableEffect(key, habit) { onDispose { sources.remove(key) } }
-    return Modifier.onGloballyPositioned { sources[key] = habit to it }
+private fun Modifier.dragSource(targets: DragTargets, key: String, habit: Habit): Modifier {
+    DisposableEffect(targets, key, habit) { onDispose { targets.sources.remove(key) } }
+    return onGloballyPositioned { targets.sources[key] = habit to it }
 }
 
 @Composable
@@ -190,7 +190,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                     items(routine.habits, key = { it.id }) { habit ->
                         val active = current?.id == habit.id
                         Surface(onClick = { selected = if (active) null else habit.id },
-                            modifier = targets.sourceModifier("tray-${habit.id}", habit)
+                            modifier = Modifier.dragSource(targets, "tray-${habit.id}", habit)
                                 .semantics { this.selected = active },
                             shape = RoundedCornerShape(18.dp),
                             color = if (active) colors.primaryContainer else colors.surface) {
@@ -229,7 +229,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                             if (first == null) Icon(Icons.Rounded.Add, "Plan at $time",
                                 Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                             scheduled.forEach { record ->
-                                Row(targets.sourceModifier("slot-${record.habit.id}", record.habit)
+                                Row(Modifier.dragSource(targets, "slot-${record.habit.id}", record.habit)
                                     .fillMaxWidth().heightIn(min = 48.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.DragIndicator, null, Modifier.size(16.dp))
@@ -257,7 +257,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                     val custom = routine.override(h.id, day) != null
                     val label = habitTime(entry.minute)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(targets.sourceModifier("row-${h.id}", h).weight(1f)
+                        Row(Modifier.dragSource(targets, "row-${h.id}", h).weight(1f)
                             .clip(RoundedCornerShape(14.dp)).clickable {
                                 selected = h.id
                                 scope.launch { timeline.animateScrollToItem(entry.minute / 30) }

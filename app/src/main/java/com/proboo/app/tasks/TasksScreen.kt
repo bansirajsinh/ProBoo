@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import com.proboo.app.ui.ProSnackbarHost
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.proboo.app.data.ToneSettings
@@ -211,7 +213,7 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
                         }
                         var sorting by remember { mutableStateOf(false) }
                         Box {
-                            IconButton({ sorting = true }) { Icon(Icons.Outlined.Sort, "Sort by $sort") }
+                            IconButton({ sorting = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Sort by $sort") }
                             DropdownMenu(sorting, { sorting = false }) {
                                 sortOptions.forEach { option ->
                                     DropdownMenuItem(text = { Text(if (sort == option) "✓  $option" else option) },
@@ -310,7 +312,7 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
         ExtendedFloatingActionButton(onClick = ::create, icon = { Icon(Icons.Outlined.Add, null) },
             text = { Text("Add task") }, containerColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
+        ProSnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
     }
 
     model.draft?.let { draft ->

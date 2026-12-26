@@ -9,10 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.room.withTransaction
-import com.proboo.app.MainActivity
-import com.proboo.app.R
 import com.proboo.app.data.ProDatabase
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,18 +34,23 @@ class FocusReceiver : BroadcastReceiver() {
     @Inject lateinit var repo: FocusRepository
     override fun onReceive(context: Context, intent: Intent) {
         val result = goAsync()
-        repo.restore { result.finish() }
+        val id = intent.data?.lastPathSegment?.toLongOrNull()
+        if (intent.action == FocusAlerts.SILENCE && id != null) {
+            repo.silence(id) { result.finish() }
+        } else {
+            repo.restore { result.finish() }
+        }
     }
 }
 
 @Singleton
 class FocusRepository @Inject constructor(
     private val db: ProDatabase,
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
     private val dao = db.focus()
     private val alarms = requireNotNull(context.getSystemService(AlarmManager::class.java))
-    private val notices = requireNotNull(context.getSystemService(NotificationManager::class.java))
+    internal val alerts = FocusAlerts(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private var wake: Job? = null
@@ -101,6 +103,7 @@ class FocusRepository @Inject constructor(
     private suspend fun synchronize(paused: Boolean? = null): FocusSession? {
         var s = dao.open()
         val first = !initialized
+        if (first && s?.status != "REVIEW") alerts.clear()
         if (s == null) {
             hasTarget = false
             initialized = true
@@ -131,11 +134,30 @@ class FocusRepository @Inject constructor(
             }
         }
         val updated = s != previous
-        if (updated) dao.update(s)
+        val ready = s
+        if (ready.status == "REVIEW" && (first || previous.status != "REVIEW")) {
+            // Commit the transition and alert as one non-cancellable operation. The
+            // window listener or timer job can be cancelled during an app switch.
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (updated) {
+                    try {
+                        alerts.prepare(ready.id)
+                    } catch (error: RuntimeException) {
+                        Log.w("ProBoo", "Timer recovery marker unavailable", error)
+                    }
+                    dao.update(ready)
+                }
+                try {
+                    alerts.show(ready, updated)?.let { warnings.value = it }
+                } catch (error: RuntimeException) {
+                    warnings.value = "Timer complete. Check notifications and alarm sound settings."
+                    Log.w("ProBoo", "Timer alert unavailable", error)
+                }
+            }
+        } else if (updated) dao.update(s)
         initialized = true
         hasTarget = s.pkg != null && s.status == "ACTIVE"
         if (updated || first || wake?.isActive != true) arm(s)
-        if (s.status == "REVIEW" && previous.status != "REVIEW") notifyFinished(s)
         return s
     }
 
@@ -179,25 +201,27 @@ class FocusRepository @Inject constructor(
         val elapsed = s.measured(SystemClock.elapsedRealtime())
         val now = System.currentTimeMillis()
         val day = now.dayKey()
-        val reward = db.withTransaction {
-            if (dao.open()?.id != id) return@withTransaction 0
-            val earned = if (s.pkg != null && completed && s.kind == "Work") {
-                FocusMath.award(elapsed, s.blockMinutes, s.awardMinutes, dao.earned(day), dao.policy()?.dailyCap ?: 30)
-            } else 0
-            dao.update(s.copy(
-                finished = now, since = null, elapsed = elapsed, outcome = outcome.trim(),
-                status = if (completed) "DONE" else "ENDED"
-            ))
-            if (earned > 0) dao.book(RewardTransaction(
-                sessionId = id, at = now, day = day, expiresAt = now.midnight(),
-                minutes = earned, source = s.label + " · " + s.objective
-            ))
-            earned
+        withContext(NonCancellable + Dispatchers.IO) {
+            val reward = db.withTransaction {
+                if (dao.open()?.id != id) return@withTransaction 0
+                val earned = if (s.pkg != null && completed && s.kind == "Work") {
+                    FocusMath.award(elapsed, s.blockMinutes, s.awardMinutes, dao.earned(day), dao.policy()?.dailyCap ?: 30)
+                } else 0
+                dao.update(s.copy(
+                    finished = now, since = null, elapsed = elapsed, outcome = outcome.trim(),
+                    status = if (completed) "DONE" else "ENDED"
+                ))
+                if (earned > 0) dao.book(RewardTransaction(
+                    sessionId = id, at = now, day = day, expiresAt = now.midnight(),
+                    minutes = earned, source = s.label + " · " + s.objective
+                ))
+                earned
+            }
+            disarm()
+            hasTarget = false
+            alerts.clear()
+            reward
         }
-        disarm()
-        hasTarget = false
-        notices.cancel(TAG, 1)
-        reward
     }
 
     suspend fun savePolicy(policy: RewardPolicy) {
@@ -232,7 +256,7 @@ class FocusRepository @Inject constructor(
     suspend fun cancelAll() = lock.withLock {
         hasTarget = false
         disarm()
-        notices.cancel(TAG, 1)
+        alerts.clear()
     }
 
     private fun alarmIntent() = PendingIntent.getBroadcast(
@@ -254,7 +278,17 @@ class FocusRepository @Inject constructor(
         wake = scope.launch {
             val due = if (s.pkg != null) minOf(end, since + FocusMath.MIN) else end
             delay((due - SystemClock.elapsedRealtime()).coerceAtLeast(1))
-            restore()
+            try {
+                lock.withLock {
+                    wake = null
+                    synchronize()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                warnings.value = "Timer refresh failed. Reopen Focus to retry."
+                Log.w("ProBoo", "Timer refresh failed", e)
+            }
         }
         val pi = alarmIntent()
         val exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
@@ -273,35 +307,20 @@ class FocusRepository @Inject constructor(
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun notifyFinished(s: FocusSession) {
-        val channel = if (s.vibrate) "focus_vibrate" else "focus_quiet"
-        val message = "Timer finished. Check notification access for alerts."
-        try {
-            notices.createNotificationChannel(NotificationChannel(
-                channel, if (s.vibrate) "Focus completion" else "Focus completion · quiet",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                enableVibration(s.vibrate)
-                if (!s.vibrate) setSound(null, null)
-            })
-            if (!notices.areNotificationsEnabled() || notices.getNotificationChannel(channel)?.importance == 0) {
-                warnings.value = message
-                return
+    internal fun silence(id: Long, done: () -> Unit = {}) {
+        scope.launch {
+            try {
+                lock.withLock {
+                    if (!initialized) synchronize()
+                    alerts.silence(id)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                warnings.value = "Could not dismiss the alert. Use its notification controls."
+            } finally {
+                done()
             }
-            val intent = Intent(context, MainActivity::class.java)
-                .putExtra("route", "focus").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pi = PendingIntent.getActivity(context, 7135, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            notices.notify(TAG, 1, NotificationCompat.Builder(context, channel)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setContentTitle(if (s.kind == "Break") "Break complete" else "Focus target reached")
-                .setContentText(if (s.pkg != null) "Confirm your outcome in ProBoo." else "View your session report.")
-                .setContentIntent(pi).setAutoCancel(true).build())
-        } catch (_: SecurityException) {
-            warnings.value = message
         }
     }
-
-    private companion object { const val TAG = "proboo_focus" }
 }

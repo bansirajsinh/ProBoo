@@ -50,7 +50,7 @@ fun Context.usageGranted() = getSystemService(AppOpsManager::class.java)
 @Singleton
 class History @Inject constructor(
     private val db: ProDatabase,
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
     private val lock = Mutex()
     val daily = db.usage().all()

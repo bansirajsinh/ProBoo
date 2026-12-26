@@ -104,7 +104,7 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
-            Hint("Mark apps as $category. Each app has one category. Setting a category alone does not turn on blocking.")
+            Hint("Mark apps as $category. Distractions get a short reminder when Accessibility is active. To block an app, enable Apply limits and save the rule.")
             OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("Find an app")},singleLine=true)
         }
         items(apps.filter { it.label.contains(query,true) },key={it.pkg}) {app->
@@ -149,6 +149,6 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
         item { SoundSettings(vm) }
         item { Panel { MotivationSettings(vm) {open("access")} } }
         item { Goals(p,"Save goals") { vm.save(it,"Goals updated") } }
-        item { Hint("ProBoo  /  1.1.0     ·     Own your time. Design your day.") }
+        item { Hint("ProBoo  /  2.0.0     ·     Own your time. Design your day.") }
     }
 }

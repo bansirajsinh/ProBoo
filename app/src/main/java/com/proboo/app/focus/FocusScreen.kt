@@ -172,6 +172,8 @@ fun FocusScreen(
                     "Notifications are off. Open access settings for completion alerts."
                 Build.VERSION.SDK_INT >= 31 && context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() != true ->
                     "Without exact alarm access, background alerts may be late."
+                Build.VERSION.SDK_INT >= 34 && context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() != true ->
+                    "Allow full-screen alarms for a lock-screen timer review. Notifications still work without it."
                 else -> ""
             }
             limits.refresh()

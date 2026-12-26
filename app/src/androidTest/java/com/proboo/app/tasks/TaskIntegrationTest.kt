@@ -28,6 +28,22 @@ class TaskIntegrationTest {
 
     @After fun close() = db.close()
 
+    @Test fun habitAlarmChecksInWithoutNotificationTap() {
+        val at=System.currentTimeMillis()
+        val habit=runBlocking { db.habits().insert(com.proboo.app.data.Habit(name="Review study plan",period="Morning")) }
+        val day=java.time.LocalDate.now().toString()
+        val plan=runBlocking {
+            repo.save(Plan(TaskOccurrenceEntity(title="Review study plan",habitKey="$habit/$day",start=at,due=at)))
+        }
+        compose.setContent { com.proboo.app.ui.ProTheme("Dark") { TaskAlarmPrompt(repo) } }
+        repo.ringing.value=listOf(Ring(plan.item,AlarmEntity(plan.item.id,at),at,false))
+        compose.waitUntil(15000) {compose.onAllNodesWithText("Check in & stop alarm").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Review study plan").assertExists()
+        compose.onNodeWithText("Check in & stop alarm").performScrollTo().performClick()
+        compose.waitUntil(15000) { repo.ringing.value.isEmpty() }
+        assertTrue(runBlocking {db.tasks().habitComplete(habit,day)})
+    }
+
     @Test fun earlySilencePreservesMainAndCannotSilenceNextPhase() = runBlocking {
         val dao=db.tasks()
         val series=dao.create(TaskEntity())
@@ -146,6 +162,25 @@ class TaskIntegrationTest {
         assertEquals(day, habits.checkins().first().single().day)
         repo.syncHabit(key, "Walk", time, remind = true, ring = true)
         assertNull(dao.findHabit(key))
+    }
+
+    @Test fun foregroundAlarmOpensAndCompletesWithoutNotificationTap() {
+        val plan = runBlocking {
+            repo.save(Plan(TaskOccurrenceEntity(title = "Stretch"),
+                listOf(SubtaskEntity(0, 0, "Stand up", true))))
+        }
+        compose.setContent { MaterialTheme { TaskAlarmPrompt(repo) } }
+        compose.onNodeWithText("Complete task & stop alarm").assertDoesNotExist()
+        // Inject a verified queue entry only. No Android alarm, vibration or sound.
+        val at = System.currentTimeMillis()
+        repo.ringing.value = listOf(Ring(plan.item, AlarmEntity(plan.item.id, at), at, false))
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("1 of 1 steps complete").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Stretch").assertExists()
+        compose.onNodeWithText("Complete task & stop alarm").performScrollTo().performClick()
+        compose.waitUntil(5000) { repo.ringing.value.isEmpty() }
+        assertNotNull(runBlocking { db.tasks().find(plan.item.id)!!.item.completed })
     }
 }
 

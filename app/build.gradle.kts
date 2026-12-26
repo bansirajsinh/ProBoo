@@ -12,12 +12,16 @@ android {
         applicationId = "com.proboo.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         release {
+            // Local, optimized personal installs only. Ordinary release builds remain unsigned.
+            if (providers.gradleProperty("personalBuild").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -37,7 +41,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    sourceSets["androidTest"].assets.srcDir("schemas")
+    sourceSets["androidTest"].assets.directories.add("schemas")
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }
 

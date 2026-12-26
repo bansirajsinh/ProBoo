@@ -1,6 +1,8 @@
 package com.proboo.app.limits
 
 import android.content.ComponentName
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +22,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.withTransaction
 import com.proboo.app.data.ProDatabase
+import com.proboo.app.data.usageGranted
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZonedDateTime
 import javax.inject.Inject
@@ -58,13 +61,15 @@ data class InstalledApp(val pkg: String, val label: String)
 @Singleton
 class LimitRepository @Inject constructor(
     internal val db: ProDatabase,
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
     internal val dao get() = db.limits()
     private val available = MutableStateFlow<List<InstalledApp>>(emptyList())
     val apps = available.asStateFlow()
     val rules = dao.all()
     val blocks = dao.blocks()
+    private val usageAvailable = MutableStateFlow(false)
+    val hasUsageAccess = usageAvailable.asStateFlow()
     private val icons = LruCache<String, ImageBitmap>(64)
     internal val clock = flow {
         while (true) {
@@ -125,13 +130,27 @@ class LimitRepository @Inject constructor(
             Intent(Settings.ACTION_SETTINGS),
             Intent("android.intent.action.MANAGE_PERMISSIONS")
         ).forEach { intent -> resolve(intent).mapTo(this) { it.activityInfo.packageName } }
-        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let { add(it) }
-        context.getSystemService(InputMethodManager::class.java)?.inputMethodList?.mapTo(this) { it.packageName }
+        // Some vendor builds deny reading one of these settings. Scoped intent queries
+        // still identify dialers and IMEs independently of their current default role.
+        runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }
+            .getOrNull()?.let { add(it) }
+        addAll(keyboards())
         keyboard()?.let { add(it) }
     }
 
-    internal fun keyboard() = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        ?.let(ComponentName::unflattenFromString)?.packageName
+    private fun keyboard() = runCatching {
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.let(ComponentName::unflattenFromString)?.packageName
+    }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    internal fun keyboards(): Set<String> = buildSet {
+        keyboard()?.let { add(it) }
+        runCatching { context.getSystemService(InputMethodManager::class.java)?.inputMethodList }
+            .getOrNull()?.mapTo(this) { it.packageName }
+        runCatching { pm.queryIntentServices(Intent("android.view.InputMethod"), 0) }
+            .getOrNull()?.mapTo(this) { it.serviceInfo.packageName }
+    }
 
     private fun safeName(pkg: String) = listOf(
         "permissioncontroller", "packageinstaller", "systemui", ".settings", ".dialer",
@@ -142,6 +161,7 @@ class LimitRepository @Inject constructor(
     private fun launcherApps() = resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
+        usageAvailable.value = runCatching { context.usageGranted() }.getOrDefault(false)
         val excluded = protectedApps()
         available.value = launcherApps().asSequence()
             .filter { it.activityInfo.enabled && it.activityInfo.exported &&
@@ -158,12 +178,38 @@ class LimitRepository @Inject constructor(
     // Re-check protected roles at every admission and immediately before the Home action.
     internal suspend fun canRestrict(pkg: String) = withContext(Dispatchers.IO) {
         runCatching {
-            safeName(pkg) && pkg !in protectedApps() &&
-                resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg))
-                    .any { it.activityInfo.packageName == pkg && it.activityInfo.enabled &&
-                        it.activityInfo.exported && it.activityInfo.applicationInfo.uid >= android.os.Process.FIRST_APPLICATION_UID }
+            if (!safeName(pkg) || pkg in protectedApps()) return@runCatching false
+            // Use the same visibility query as the app picker. Some launch aliases are
+            // absent from an intent narrowed with setPackage on vendor Android builds.
+            launcherApps().any { it.activityInfo.packageName == pkg && it.activityInfo.enabled &&
+                it.activityInfo.exported &&
+                it.activityInfo.applicationInfo.uid >= android.os.Process.FIRST_APPLICATION_UID }
         }.getOrDefault(false)
     }
+
+    @Suppress("DEPRECATION")
+    internal suspend fun evidence(previous: String?, since: Long, allowReturn: Boolean) =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!context.usageGranted()) return@runCatching null
+                val now = System.currentTimeMillis()
+                val start = maxOf(now - 65_000L, since)
+                if (start >= now) return@runCatching null
+                val stream = context.getSystemService(UsageStatsManager::class.java)
+                    ?.queryEvents(start, now) ?: return@runCatching null
+                val latest = ForegroundEvidence(previous, since, allowReturn)
+                val event = UsageEvents.Event()
+                while (stream.hasNextEvent() && stream.getNextEvent(event)) {
+                    val pkg = event.packageName ?: continue
+                    when (event.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> latest.resumed(pkg, event.timeStamp)
+                        UsageEvents.Event.ACTIVITY_PAUSED -> latest.paused(pkg, event.timeStamp)
+                        UsageEvents.Event.USER_INTERACTION -> latest.interacted(pkg, event.timeStamp)
+                    }
+                }
+                latest.latest
+            }.getOrNull()
+        }
 
     suspend fun icon(pkg: String): ImageBitmap? = icons.get(pkg) ?: withContext(Dispatchers.IO) {
         runCatching { pm.getApplicationIcon(pkg).toBitmap(108,108).asImageBitmap() }

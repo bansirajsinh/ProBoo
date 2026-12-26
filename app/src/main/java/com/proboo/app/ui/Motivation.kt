@@ -125,9 +125,11 @@ fun MotivationReport(vm: MainModel, totalMs: Long, recordedDays: Int) {
         }
         if (years == null) {
             Hint("Choose a range with recorded screen time to see a 60-year projection.")
+            Text(MotivationPlan.quote(java.time.LocalDate.now().plusDays(1)),style=fonts.titleMedium)
             return@Panel
         }
         val daily = totalMs / recordedDays
+        Text(MotivationPlan.quote(java.time.LocalDate.now().plusDays(1)),style=fonts.titleMedium)
         val count = if (recordedDays == 1) "1 recorded day" else "$recordedDays recorded days"
         Text(yearLabel(years), style = fonts.headlineLarge, color = colors.primary)
         Text("of screen time over the next 60 years if you kept this pace.", style = fonts.bodyLarge)

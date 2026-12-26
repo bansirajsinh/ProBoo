@@ -46,7 +46,7 @@ internal data class Ring(val item: TaskOccurrenceEntity, val alarm: AlarmEntity,
 
 @Singleton
 class TaskRepository @Inject constructor(
-    private val db: ProDatabase, @ApplicationContext private val context: Context
+    private val db: ProDatabase, @param:ApplicationContext private val context: Context
 ) {
     private val dao = db.tasks()
     val plans = dao.observe()
@@ -55,6 +55,7 @@ class TaskRepository @Inject constructor(
     private val manager = requireNotNull(context.getSystemService(AlarmManager::class.java))
     private val notices = requireNotNull(context.getSystemService(NotificationManager::class.java))
     internal val ringing = MutableStateFlow<List<Ring>>(emptyList())
+    internal val snoozeFailure = MutableStateFlow<Pair<Long, String>?>(null)
     internal val error = MutableStateFlow<String?>(null)
 
     init {
@@ -114,14 +115,31 @@ class TaskRepository @Inject constructor(
     private suspend fun schedule(p: Plan, restoring: Boolean = false) {
         if (p.item.completed != null || p.item.archived) return
         val now = System.currentTimeMillis()
+        val armed = mutableSetOf<Long>()
+        fun slot(time: Long, alarm: Boolean, before: Boolean): String? {
+            if (!alarm && time in armed) {
+                // Remove any previously independent reminder for the same instant.
+                manager.cancel(context.command(REMIND, p.item.id, time, before))
+                return null
+            }
+            val problem = arm(p.item, time, alarm, before)
+            if (alarm && problem == null) armed.add(time)
+            return problem
+        }
         fun pair(time: Long, alarm: Boolean, lead: Boolean): String? {
             // Preserve the primary deadline first if the device has an alarm quota.
-            val main = arm(p.item, time, alarm, before = false)
+            val main = slot(time, alarm, before = false)
             if (lead && time - LEAD > now) {
-                val early = arm(p.item, time - LEAD, alarm, before = true)
+                val early = slot(time - LEAD, alarm, before = true)
                 if (main == null && early != null) return "5-minute alert · $early"
             }
             return main
+        }
+        p.alarm?.takeUnless { it.delivered }?.let {
+            if (!restoring || now - it.trigger() !in 0L..59000L) {
+                val problem = pair(it.trigger(), true, !it.beforeDelivered && it.snooze == null)
+                if (problem != it.problem) dao.save(it.copy(problem = problem))
+            }
         }
         p.reminder?.takeUnless { it.delivered }?.let {
             // Give an already dispatched alarm time to reach its receiver.
@@ -130,21 +148,18 @@ class TaskRepository @Inject constructor(
                 if (problem != it.problem) dao.save(it.copy(problem = problem))
             }
         }
-        p.alarm?.takeUnless { it.delivered }?.let {
-            if (!restoring || now - it.trigger() !in 0L..59000L) {
-                val problem = pair(it.trigger(), true, !it.beforeDelivered && it.snooze == null)
-                if (problem != it.problem) dao.save(it.copy(problem = problem))
-            }
-        }
     }
 
     /** One hidden occurrence per habit/date. Calendar overrides and retries share the same key. */
-    suspend fun syncHabit(key: String, title: String, time: Long?, remind: Boolean, ring: Boolean): Unit = locked {
+    suspend fun syncHabit(key: String, title: String, time: Long?, remind: Boolean, ring: Boolean,
+                          keepActive: Boolean = false): Unit = locked {
         val old = dao.findHabit(key)
         // A refresh snapshot can predate a check-in from a ringing alarm.
         val habit = key.substringBefore('/').toLong()
-        if (time == null || (!remind && !ring) || !db.habits().exists(habit) ||
-            dao.habitComplete(habit, key.substringAfter('/'))) {
+        val pending = db.habits().exists(habit) && !dao.habitComplete(habit, key.substringAfter('/'))
+        if (keepActive && pending && old != null && old.alarm?.carryAcrossMidnight(
+                System.currentTimeMillis(), ringing.value.any { it.item.id == old.item.id }) == true) return@locked
+        if (time == null || (!remind && !ring) || !pending) {
             if (old != null) {
                 db.withTransaction { dao.delete(old.item.id); dao.clean(old.item.taskId) }
                 cancel(old)
@@ -152,7 +167,7 @@ class TaskRepository @Inject constructor(
             return@locked
         }
         val same = old?.item?.due == time
-        if (same && old != null && old.item.title == title.trim() &&
+        if (same && old.item.title == title.trim() &&
             (old.reminder != null) == remind && (old.alarm != null) == ring) return@locked
         val id = old?.item?.id ?: 0
         val plan = Plan(
@@ -249,6 +264,7 @@ class TaskRepository @Inject constructor(
     }
 
     suspend fun step(step: SubtaskEntity) = locked { dao.update(step.copy(done = !step.done)) }
+    internal fun checklist(id: Long) = dao.checklist(id)
 
     suspend fun delete(p: Plan) = locked {
         val current = dao.find(p.item.id) ?: return@locked
@@ -333,6 +349,13 @@ class TaskRepository @Inject constructor(
                 dao.save(r.copy(problem = "Missed · allow reminder notifications"))
                 return@locked
             }
+            // When the reminder and alarm share a timestamp the urgent alarm notification
+            // already provides completion controls. A second heads-up could obscure them.
+            if (sound || ringing.value.any { it.item.id == id && it.at == time }) {
+                notices.cancel("task-$id", 101)
+                dao.save(if (before) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
+                return@locked
+            }
             val noun = if (p.item.habitKey == null) "Task" else "Habit"
             val notification = Notification.Builder(context, NOTES)
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(p.item.title)
@@ -345,6 +368,14 @@ class TaskRepository @Inject constructor(
             dao.save(if (before) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
         }
         Unit
+    }
+
+    internal suspend fun remind(id: Long, time: Long, before: Boolean) {
+        // Give a coincident alarm first opportunity to post its full-screen notification.
+        // The separate reminder still works when exact alarm delivery is unavailable.
+        val alarm = dao.find(id)?.alarm
+        if (alarm != null && (if (before) alarm.time - LEAD else alarm.trigger()) == time) delay(1200L)
+        trigger(id, time, sound = false, before = before)
     }
 
     internal suspend fun silence(id: Long, minutes: Int = 0, note: String? = null, at: Long? = null) = locked {
@@ -372,7 +403,7 @@ class TaskReceiver : BroadcastReceiver() {
                 val id = intent.getLongExtra("id", 0)
                 val time = intent.getLongExtra("time", 0)
                 when (intent.action) {
-                    REMIND -> repo.trigger(id, time, false, intent.getBooleanExtra("before", false))
+                    REMIND -> repo.remind(id, time, intent.getBooleanExtra("before", false))
                     COMPLETE -> repo.setDone(id, true, time)
                     STOP -> repo.silence(id, at = time)
                     NAP -> repo.silence(id, 5, at = time)

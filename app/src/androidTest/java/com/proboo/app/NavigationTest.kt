@@ -72,5 +72,6 @@ class NavigationTest {
         snapshot("HomeLight")
         tap("Settings")
         tap("Dark")
+        ui.waitUntil(15000) {ui.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty()}
     }
 }

@@ -1,7 +1,18 @@
 package com.proboo.app.ui
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,7 +56,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
     if (!profile.ready) {
         Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding()) {
             Welcome(vm,profile,active)
-            SnackbarHost(feedback, Modifier.align(Alignment.BottomCenter))
+            ProSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter))
         }
         return
     }
@@ -78,12 +90,15 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
         consumed()
     }
     val large = LocalDensity.current.fontScale > 1.24f
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    TaskAlarmPrompt(vm.tasks)
+    FocusCompletion(vm)
     if(alarm) QuickAlarm(vm,{alarm=false}) {open("access")}
     Scaffold(
         modifier=Modifier.aurora().imePadding(),
         containerColor=androidx.compose.ui.graphics.Color.Transparent,
         contentColor=colors.onBackground,
-        snackbarHost={ SnackbarHost(feedback) },
+        snackbarHost={ ProSnackbarHost(feedback) },
         topBar={
             Row(Modifier.fillMaxWidth().statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(start=if(tab==null) 4.dp else 20.dp,end=12.dp,top=6.dp,bottom=6.dp),
@@ -103,38 +118,30 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                         "habits" -> "Habits"
                         "access" -> "Permission centre"
                         else -> tab?.title.orEmpty()
-                    },style=fonts.headlineMedium)
+                    },style=fonts.headlineMedium, maxLines=2, overflow=TextOverflow.Ellipsis)
                 }
                 if(tab!=null) {
                     if(route=="home") IconButton(onClick={open("calendar")}) { Icon(Icons.Rounded.CalendarMonth,"Daily planner") }
                     IconButton(onClick={alarm=true}) { Icon(Icons.Rounded.Alarm,"Quick alarm") }
                     IconButton(onClick={open("settings")}) { Icon(Icons.Rounded.Settings,"Settings") }
-                    if(!large && (route!="home" || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=390))
-                    Box(Modifier.size(48.dp).clickable { open("profile") }
-                        .semantics { contentDescription="Profile" }, contentAlignment=Alignment.Center) {
-                        Box(Modifier.size(38.dp).background(colors.primaryContainer,CircleShape),
-                            contentAlignment=Alignment.Center) {
-                            Text(profile.name.firstOrNull()?.uppercase() ?: "P",color=colors.onPrimaryContainer,style=fonts.titleMedium)
+                    if(!large && (route!="home" || width>=390.dp)) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable { open("profile") }
+                            .semantics { contentDescription="Profile" }, contentAlignment=Alignment.Center) {
+                            Box(Modifier.size(38.dp).background(colors.primaryContainer,CircleShape),
+                                contentAlignment=Alignment.Center) {
+                                Text(profile.name.firstOrNull()?.uppercase() ?: "P",color=colors.onPrimaryContainer,style=fonts.titleMedium)
+                            }
                         }
                     }
                 }
             }
         },
         bottomBar={
-            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Signature(Modifier.fillMaxWidth().padding(vertical=3.dp))
-            if (tab!=null) BoxWithConstraints {
-                val compact=large || maxWidth < 370.dp
-                NavigationBar(modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp).glass(),
-                    windowInsets=WindowInsets(0,0,0,0),containerColor=androidx.compose.ui.graphics.Color.Transparent,
-                    contentColor=colors.onSurface) {
-                    tabs.forEach { b ->
-                        val selected=b==tab
-                        NavigationBarItem(selected,{open(b.id)},icon={ Icon(b.icon,if(compact) b.title else null) },
-                            label=if(compact) null else {{ Text(b.title,style=fonts.labelSmall,maxLines=1) }})
-                    }
-                }
-            }
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                if(tab!=null) FloatingTabs(tab,open)
+                Signature(Modifier.padding(bottom=4.dp))
             }
         }
     ) { padding ->
@@ -163,6 +170,58 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                         item { ProfileEditor(profile,vm) }
                         item { TextButton({open("settings")}) { Text("Settings and goals") } }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingTabs(active: Tab, open:(String)->Unit) {
+    val haptic=LocalHapticFeedback.current
+    val scale=LocalDensity.current.fontScale
+    val dark=colors.background.luminance()<.5f
+    val glass=if(dark) listOf(Color(0x66348491),Color(0x78172841),Color(0x7846346D))
+        else listOf(Color(0xCAFFFFFF),Color(0x97E8F8FF),Color(0xCAB9E8EF))
+    val rim=Brush.linearGradient(if(dark)listOf(Color(0x9AE4FFF9),Color(0x287EDACC),
+        Color(0x4CDAF5FF),Color(0x81CBB1FF)) else listOf(Color.White,Color(0x8525817F),Color.White))
+    val accent=if(dark)Color(0xFFD4FFBD) else Color(0xFF004D39)
+    val fg=if(dark)Color(0xFFF0F7FF) else Color(0xFF173A42)
+    val line=if(dark)Color(0x663AFAE1) else Color.White
+    val selected=if(dark)listOf(Color(0x7857BEC1),Color(0x4D589B75))
+        else listOf(Color(0xCC8CE2CE),Color(0x82B1E9C8))
+    val short=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 490.dp }
+    BoxWithConstraints(Modifier.padding(horizontal=14.dp,vertical=7.dp)
+        .widthIn(max=520.dp).fillMaxWidth()
+        .shadow(12.dp,CircleShape,clip=false,ambientColor=Color(0x441D5446),spotColor=Color(0x55041720))
+        .clip(CircleShape).background(Brush.linearGradient(glass))
+        .drawWithCache {
+            val shine=Brush.verticalGradient(listOf(Color.White.copy(.16f),Color.Transparent,Color.Transparent,Color.White.copy(.06f)))
+            val streak=Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(.5f),Color.Transparent))
+            onDrawBehind {
+                drawRect(shine)
+                drawLine(streak,Offset(0f,1.dp.toPx()),Offset(size.width*.72f,1.dp.toPx()),1.dp.toPx())
+            }
+        }.border(1.dp,rim,CircleShape).padding(6.dp)) {
+        val compact=short || maxWidth/5 < (61f*scale).dp
+        val cell=maxWidth/tabs.size
+        val height=if(compact)50.dp else 62.dp
+        val x by animateDpAsState(cell*tabs.indexOf(active),spring(dampingRatio=.86f,stiffness=420f))
+        Box(Modifier.offset {IntOffset(x.roundToPx(),0)}.width(cell).height(height)
+            .clip(CircleShape).background(Brush.verticalGradient(selected))
+            .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(.62f),line)),CircleShape))
+        Row(Modifier.fillMaxWidth().height(height).selectableGroup()) {
+            for (item in tabs) {
+                val current=item==active
+                val ink by animateColorAsState(if(current)accent else fg,tween(180))
+                val zoom by animateFloatAsState(if(current)1.09f else 1f,tween(180))
+                Column(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                    .selectable(current,role=Role.Tab,onClick={
+                        if(!current) {haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);open(item.id)}
+                    }),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                    Icon(item.icon,if(compact)item.title else null,Modifier.size(24.dp)
+                        .graphicsLayer {scaleX=zoom;scaleY=zoom},tint=ink)
+                    if(!compact) Text(item.title,style=fonts.labelSmall,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
         }
