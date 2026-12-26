@@ -57,23 +57,6 @@ The daily score is a personal progress indicator (normalized over available comp
 
 ---
 
-## Architecture
-
-ProBoo follows an offline-first, single-activity Compose architecture backed by a shared **Room** database and **DataStore** preferences injected via **Hilt**.
-
-```mermaid
-flowchart TD
-    UI["Jetpack Compose UI (ui/Shell, Home, Analytics, Habits, Welcome)"] --> VM["MainModel (HiltViewModel)"]
-    UI --> FR["Feature Screens (limits/, focus/, tasks/)"]
-    VM --> REPO["Repositories (History, HabitCoordinator, Limit, Focus, Task)"]
-    FR --> REPO
-    REPO --> DB["Room Database v3 (proboo_database)"]
-    REPO --> DS["DataStore (preferences & tone settings)"]
-    LS["LimitService (AccessibilityService)"] --> REPO
-    RS["RingService & AlarmActivity"] --> REPO
-    WM["WorkManager (ImportWorker, MotivationWorker)"] --> REPO
-```
-
 ### Project Structure
 
 ```text
