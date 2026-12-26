@@ -17,11 +17,14 @@ import javax.inject.Singleton
         AppLimit::class, AppSession::class, BlockedAttempt::class,
         FocusSession::class, RewardTransaction::class, RewardPass::class, RewardPolicy::class,
         TaskEntity::class, TaskOccurrenceEntity::class, SubtaskEntity::class, ReminderEntity::class, AlarmEntity::class,
-        UsageSpan::class, SyncMark::class
-    ], version = 1, exportSchema = true
+        UsageSpan::class, SyncMark::class, Habit::class, Checkin::class,
+        HabitPlan::class, HabitAlert::class
+    ], version = 3, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)]
 )
 abstract class ProDatabase : RoomDatabase() {
     abstract fun usage(): UsageDao
+    abstract fun habits(): HabitDao
     abstract fun tasks(): TaskDao
     abstract fun limits(): LimitDao
     abstract fun focus(): FocusDao

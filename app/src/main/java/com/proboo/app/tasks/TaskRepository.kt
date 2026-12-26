@@ -28,17 +28,21 @@ internal const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FL
 internal const val RING_CHANNEL = "task-alarms"
 private const val NOTES = "task-reminders"
 
-internal fun Context.taskLink() = PendingIntent.getActivity(this, 662,
-    Intent(this, MainActivity::class.java).putExtra("route", "tasks")
+internal fun Context.taskLink(habit: Boolean = false) = PendingIntent.getActivity(this, if (habit) 663 else 662,
+    Intent(this, MainActivity::class.java).putExtra("route", if (habit) "habits" else "tasks")
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS)
 
-internal fun Context.command(action: String, id: Long, time: Long = 0): PendingIntent {
+internal fun Context.command(action: String, id: Long, time: Long = 0, before: Boolean = false): PendingIntent {
     val target = if (action == RING) RingService::class.java else TaskReceiver::class.java
+    val phase = if (before) "/early" else ""
     val i = Intent(this, target).setAction(action)
-        .setData(Uri.parse("proboo://task/$id/$action/$time")).putExtra("id", id).putExtra("time", time)
+        .setData(Uri.parse("proboo://task/$id/$action/$time$phase")).putExtra("id", id).putExtra("time", time)
+        .putExtra("before", before)
     return if (action == RING) PendingIntent.getForegroundService(this, 0, i, FLAGS)
         else PendingIntent.getBroadcast(this, 0, i, FLAGS)
 }
+
+internal data class Ring(val item: TaskOccurrenceEntity, val alarm: AlarmEntity, val at: Long, val before: Boolean)
 
 @Singleton
 class TaskRepository @Inject constructor(
@@ -50,7 +54,7 @@ class TaskRepository @Inject constructor(
     private val gate = Mutex()
     private val manager = requireNotNull(context.getSystemService(AlarmManager::class.java))
     private val notices = requireNotNull(context.getSystemService(NotificationManager::class.java))
-    internal val ringing = MutableStateFlow<List<Plan>>(emptyList())
+    internal val ringing = MutableStateFlow<List<Ring>>(emptyList())
     internal val error = MutableStateFlow<String?>(null)
 
     init {
@@ -76,21 +80,28 @@ class TaskRepository @Inject constructor(
     private fun cancel(p: Plan) {
         val id = p.item.id
         ringing.update { queue -> queue.filterNot { it.item.id == id } }
-        p.reminder?.let { manager.cancel(context.command(REMIND, id, it.time)) }
-        p.alarm?.let { manager.cancel(context.command(RING, id, it.trigger())) }
+        p.reminder?.let {
+            manager.cancel(context.command(REMIND, id, it.time))
+            manager.cancel(context.command(REMIND, id, it.time - LEAD, true))
+        }
+        p.alarm?.let {
+            manager.cancel(context.command(RING, id, it.trigger()))
+            manager.cancel(context.command(RING, id, it.time - LEAD, true))
+        }
         notices.cancel("task-$id", 101)
     }
 
     @android.annotation.SuppressLint("ScheduleExactAlarm") // exact() checks special access before either exact call.
-    private fun arm(id: Long, time: Long, alarm: Boolean): String? {
-        val operation = context.command(if (alarm) RING else REMIND, id, time)
+    private fun arm(item: TaskOccurrenceEntity, time: Long, alarm: Boolean, before: Boolean): String? {
+        val operation = context.command(if (alarm) RING else REMIND, item.id, time, before)
         return try {
             val precise = exact()
             val failure = scheduleProblem(time, System.currentTimeMillis(),
                 enabled(if (alarm) RING_CHANNEL else NOTES), precise, alarm)
             when {
                 failure != null -> manager.cancel(operation)
-                alarm -> manager.setAlarmClock(AlarmManager.AlarmClockInfo(time, context.taskLink()), operation)
+                alarm -> manager.setAlarmClock(AlarmManager.AlarmClockInfo(time,
+                    context.taskLink(item.habitKey != null)), operation)
                 precise -> manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, operation)
                 else -> manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, operation)
             }
@@ -103,19 +114,56 @@ class TaskRepository @Inject constructor(
     private suspend fun schedule(p: Plan, restoring: Boolean = false) {
         if (p.item.completed != null || p.item.archived) return
         val now = System.currentTimeMillis()
+        fun pair(time: Long, alarm: Boolean, lead: Boolean): String? {
+            // Preserve the primary deadline first if the device has an alarm quota.
+            val main = arm(p.item, time, alarm, before = false)
+            if (lead && time - LEAD > now) {
+                val early = arm(p.item, time - LEAD, alarm, before = true)
+                if (main == null && early != null) return "5-minute alert · $early"
+            }
+            return main
+        }
         p.reminder?.takeUnless { it.delivered }?.let {
             // Give an already dispatched alarm time to reach its receiver.
             if (!restoring || now - it.time !in 0L..59000L) {
-                val problem = arm(p.item.id, it.time, false)
+                val problem = pair(it.time, false, !it.beforeDelivered)
                 if (problem != it.problem) dao.save(it.copy(problem = problem))
             }
         }
         p.alarm?.takeUnless { it.delivered }?.let {
             if (!restoring || now - it.trigger() !in 0L..59000L) {
-                val problem = arm(p.item.id, it.trigger(), true)
+                val problem = pair(it.trigger(), true, !it.beforeDelivered && it.snooze == null)
                 if (problem != it.problem) dao.save(it.copy(problem = problem))
             }
         }
+    }
+
+    /** One hidden occurrence per habit/date. Calendar overrides and retries share the same key. */
+    suspend fun syncHabit(key: String, title: String, time: Long?, remind: Boolean, ring: Boolean): Unit = locked {
+        val old = dao.findHabit(key)
+        // A refresh snapshot can predate a check-in from a ringing alarm.
+        val habit = key.substringBefore('/').toLong()
+        if (time == null || (!remind && !ring) || !db.habits().exists(habit) ||
+            dao.habitComplete(habit, key.substringAfter('/'))) {
+            if (old != null) {
+                db.withTransaction { dao.delete(old.item.id); dao.clean(old.item.taskId) }
+                cancel(old)
+            }
+            return@locked
+        }
+        val same = old?.item?.due == time
+        if (same && old != null && old.item.title == title.trim() &&
+            (old.reminder != null) == remind && (old.alarm != null) == ring) return@locked
+        val id = old?.item?.id ?: 0
+        val plan = Plan(
+            TaskOccurrenceEntity(id = id, taskId = old?.item?.taskId ?: 0, title = title.trim(),
+                category = "Habit", start = time, due = time, habitKey = key),
+            reminder = if (remind) old?.reminder?.takeIf { same } ?: ReminderEntity(id, time) else null,
+            alarm = if (ring) old?.alarm?.takeIf { same } ?: AlarmEntity(id, time) else null
+        )
+        val saved = db.withTransaction { write(plan) }
+        old?.let(::cancel)
+        schedule(saved)
     }
 
     private suspend fun write(p: Plan): Plan {
@@ -139,15 +187,39 @@ class TaskRepository @Inject constructor(
     suspend fun save(p: Plan) = locked {
         val previous = if (p.item.id == 0L) null else checkNotNull(dao.find(p.item.id))
         check(previous == null || previous.item.updated == p.item.updated) { "Task changed. Reopen it to edit." }
-        val saved = db.withTransaction { write(p) }
+        // Alarms may have fired or been snoozed while this editor was open.
+        val merged = if (previous == null) p else p.copy(
+            reminder = p.reminder?.let { draft -> previous.reminder?.takeIf { it.time == draft.time } ?: draft },
+            alarm = p.alarm?.let { draft ->
+                previous.alarm?.takeIf { it.time == draft.time }?.copy(
+                    vibrate = draft.vibrate, maxMinutes = draft.maxMinutes
+                ) ?: draft
+            }
+        )
+        val saved = db.withTransaction { write(merged) }
         previous?.let(::cancel)
         schedule(saved)
         checkNotNull(dao.find(saved.item.id))
     }
 
-    suspend fun setDone(id: Long, done: Boolean) = locked {
+    suspend fun setDone(id: Long, done: Boolean, expectedAt: Long? = null) = locked {
         val p = dao.find(id) ?: return@locked
         if (done == (p.item.completed != null)) return@locked
+        if (expectedAt != null && ringing.value.none { it.item.id == id && it.at == expectedAt } &&
+            p.reminder?.let { (it.delivered && it.time == expectedAt) ||
+                (it.beforeDelivered && it.time - LEAD == expectedAt) } != true) return@locked
+        val habit = p.item.habitKey
+        if (habit != null) {
+            if (done) {
+                db.withTransaction {
+                    db.habits().complete(habit)
+                    dao.delete(id)
+                    dao.clean(p.item.taskId)
+                }
+                cancel(p)
+            }
+            return@locked
+        }
         val now = System.currentTimeMillis()
         val next = if (done) p.next(now) else null
         val inserted = db.withTransaction {
@@ -233,39 +305,52 @@ class TaskRepository @Inject constructor(
     }
 
     @android.annotation.SuppressLint("MissingPermission") // enabled() checks both POST_NOTIFICATIONS and channel status.
-    internal suspend fun trigger(id: Long, time: Long, sound: Boolean) = locked {
+    internal suspend fun trigger(id: Long, time: Long, sound: Boolean, before: Boolean = false) = locked {
         val p = dao.find(id) ?: return@locked
-        if (p.item.completed != null || p.item.archived || time > System.currentTimeMillis() + 1000) return@locked
+        if (p.item.completed != null || p.item.archived) return@locked
+        val now = System.currentTimeMillis()
         if (sound) {
             val a = p.alarm ?: return@locked
-            if (a.delivered || a.trigger() != time) return@locked
+            if (!validTrigger(a.time, a.delivered, a.beforeDelivered, a.snooze, time, before, now)) return@locked
             if (!enabled(RING_CHANNEL) || !exact()) {
                 dao.save(a.copy(problem = "Missed · check notification and alarm access"))
                 return@locked
             }
-            dao.save(a.copy(delivered = true, problem = null))
-            ringing.update { queue -> queue + p }
-        } else {
-            val r = p.reminder ?: return@locked
-            if (r.delivered || r.time != time) return@locked
+            dao.save(if (before) a.copy(beforeDelivered = true, problem = null)
+                else a.copy(delivered = true, problem = null))
+            val ring = Ring(p.item, a, time, before)
+            ringing.update { queue ->
+                // An unsilenced advance alert becomes the on-time alarm in place.
+                if (queue.any { it.item.id == id }) queue.map { if (it.item.id == id) ring else it }
+                else queue + ring
+            }
+        }
+        // The alarm can also deliver a matching reminder if Android defers its broadcast in Doze.
+        // The mutex and separate receipts keep the independent receiver idempotent.
+        p.reminder?.let { r ->
+            if (!validTrigger(r.time, r.delivered, r.beforeDelivered, null, time, before, now)) return@locked
             if (!enabled(NOTES)) {
                 dao.save(r.copy(problem = "Missed · allow reminder notifications"))
                 return@locked
             }
+            val noun = if (p.item.habitKey == null) "Task" else "Habit"
             val notification = Notification.Builder(context, NOTES)
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(p.item.title)
-                .setContentText("Task reminder · ProBoo").setContentIntent(context.taskLink())
+                .setContentText(if (before) "$noun in 5 minutes" else "$noun reminder · Now")
+                .setContentIntent(context.taskLink(p.item.habitKey != null))
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .addAction(Notification.Action.Builder(null, "Complete", context.command(COMPLETE, id, time)).build())
                 .build()
             notices.notify("task-$id", 101, notification)
-            dao.save(r.copy(delivered = true, problem = null))
+            dao.save(if (before) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
         }
+        Unit
     }
 
-    internal suspend fun silence(id: Long, minutes: Int = 0, note: String? = null) = locked {
-        if (ringing.value.none { it.item.id == id }) return@locked
+    internal suspend fun silence(id: Long, minutes: Int = 0, note: String? = null, at: Long? = null) = locked {
+        val ring = ringing.value.find { it.item.id == id && (at == null || it.at == at) } ?: return@locked
         ringing.update { q -> q.filterNot { it.item.id == id } }
+        if (ring.before) return@locked // Preserve the independent main alarm.
         val p = dao.find(id) ?: return@locked
         val a = p.alarm ?: return@locked
         if (minutes == 5 || minutes == 10) {
@@ -285,11 +370,12 @@ class TaskReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val id = intent.getLongExtra("id", 0)
+                val time = intent.getLongExtra("time", 0)
                 when (intent.action) {
-                    REMIND -> repo.trigger(id, intent.getLongExtra("time", 0), false)
-                    COMPLETE -> repo.setDone(id, true)
-                    STOP -> repo.silence(id)
-                    NAP -> repo.silence(id, 5)
+                    REMIND -> repo.trigger(id, time, false, intent.getBooleanExtra("before", false))
+                    COMPLETE -> repo.setDone(id, true, time)
+                    STOP -> repo.silence(id, at = time)
+                    NAP -> repo.silence(id, 5, at = time)
                     else -> repo.restore()
                 }
             } catch (_: Exception) {

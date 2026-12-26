@@ -13,6 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.ui.graphics.Color
+import com.proboo.app.ui.glass
+import com.proboo.app.data.ToneSettings
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -105,7 +109,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         Text(if (active) "Limits are active" else "Enforcement is off",
                             style = type.titleMedium, fontWeight = FontWeight.Bold)
                         Text(if (active) "$count configured  ·  Tap an app to edit"
-                        else "Enable Accessibility to apply saved rules.",
+                        else "Tap for the Accessibility setup guide.",
                             style = type.bodySmall, color = colors.onSurfaceVariant)
                     }
                     Icon(Icons.Rounded.ChevronRight, null)
@@ -137,7 +141,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                 }
                 Box {
                     IconButton(onClick = { sorting = true }) {
-                        Icon(Icons.Rounded.Sort, "Sort by $sort")
+                        Icon(Icons.AutoMirrored.Rounded.Sort, "Sort by $sort")
                     }
                     DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
                         listOf("Name", "Screen time", "Openings").forEach { key ->
@@ -171,7 +175,8 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
             val rule = byPackage[app.pkg] ?: AppLimit(app.pkg)
             val summary = counted[app.pkg to rule.bucket(now)] ?: Totals()
             val info = daily[app.pkg]
-            Surface(shape = shape, color = colors.surface, onClick = { selection = app.pkg }) {
+            Surface(modifier=Modifier.glass(),shape = shape, color = Color.Transparent,
+                contentColor=colors.onSurface, onClick = { selection = app.pkg }) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppBadge(repo, app)
@@ -188,6 +193,13 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         "  ·  ${rule.category}", style = type.bodySmall, color = colors.onSurfaceVariant)
                     if (rule.enabled || rule.focusBlock) Text(rule.status(summary, now),
                         style = type.labelLarge, color = if (active) colors.primary else colors.onSurfaceVariant)
+                    if (rule.enabled && rule.timed()) {
+                        val share=if(rule.counts())summary.opens.toFloat()/rule.openings
+                            else summary.used.toFloat()/(rule.daily*60000)
+                        LinearProgressIndicator(progress={share.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                        Text("Reset ${time(rule.reset)}  ·  ${if(rule.bonusAllowed()) "Reward passes on" else "No bonus access"}",
+                            style=type.labelMedium,color=colors.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -203,7 +215,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
     }
 }
 
-private fun AppLimit.status(stats: Totals, now: ZonedDateTime): String {
+@Composable private fun AppLimit.status(stats: Totals, now: ZonedDateTime): String {
     if (!enabled) return "Focus list only"
     if (mode == Mode.FOCUS) return mode.title
     if (!restrictedDay(now)) return "Off today"
@@ -225,7 +237,7 @@ private fun AppBadge(repo: LimitRepository, app: InstalledApp) {
         }
 }
 
-private fun time(minutes: Int) = "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
+@Composable private fun time(minutes: Int) = ToneSettings.time(LocalContext.current,minutes)
 
 @Composable
 private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLimit, close: () -> Unit) {
@@ -398,7 +410,7 @@ private fun Amount(label: String, value: Int, range: IntRange, changed: (Int) ->
 private fun ClockButton(label: String, minutes: Int, change: (Int) -> Unit) {
     val context = LocalContext.current
     OutlinedButton(onClick = {
-        TimePickerDialog(context, { _, h, m -> change(h * 60 + m) }, minutes / 60, minutes % 60, true).show()
+        TimePickerDialog(context, { _, h, m -> change(h * 60 + m) }, minutes / 60, minutes % 60, ToneSettings.use24(context)).show()
     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(label, Modifier.weight(1f))
         Text(time(minutes))

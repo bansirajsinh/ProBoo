@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.*
 
 private val Context.settings by preferencesDataStore("preferences")
 data class Profile(val name: String = "", val goal: Int = 240, val focus: Int = 60,
-                   val theme: String = "Dark", val ready: Boolean = false)
+                   val theme: String = "Dark", val ready: Boolean = false,
+                   val role:String="",val place:String="",val mission:String="")
 data class Access(val usage: Boolean, val alerts: Boolean, val alarms: Boolean, val full: Boolean)
 fun Context.permissions(): Access {
     val notifications = getSystemService(NotificationManager::class.java)
@@ -65,7 +66,9 @@ class MainModel @Inject constructor(
     val profile = context.settings.data.map {
         Profile(it[stringPreferencesKey("name")].orEmpty(), it[intPreferencesKey("goal")] ?: 240,
             it[intPreferencesKey("focus")] ?: 60, it[stringPreferencesKey("theme")] ?: "Dark",
-            it[booleanPreferencesKey("ready")] ?: false)
+            it[booleanPreferencesKey("ready")] ?: false,
+            it[stringPreferencesKey("role")].orEmpty(),it[stringPreferencesKey("place")].orEmpty(),
+            it[stringPreferencesKey("mission")].orEmpty())
     }.catch { message.value = "Could not read preferences. Check storage and restart."; emit(Profile()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val facts = combine(history.daily, focus.sessions, tasks.stats, limits.rules, limits.blocks, ::Facts)
@@ -82,14 +85,18 @@ class MainModel @Inject constructor(
             message.value = "Couldn't finish. Check access and storage, then try again."
         }
     }
-    fun save(p: Profile) = runAction {
+    fun save(p: Profile,confirmation:String?=null) = runAction {
         context.settings.edit {
             it[stringPreferencesKey("name")] = p.name.trim()
+            it[stringPreferencesKey("role")] = p.role
+            it[stringPreferencesKey("place")] = p.place
+            it[stringPreferencesKey("mission")] = p.mission
             it[intPreferencesKey("goal")] = p.goal.coerceIn(1,1440)
             it[intPreferencesKey("focus")] = p.focus.coerceIn(1,1440)
             it[stringPreferencesKey("theme")] = p.theme
             it[booleanPreferencesKey("ready")] = p.ready
         }
+        message.value=confirmation
     }
 
     fun refresh() {
@@ -97,6 +104,7 @@ class MainModel @Inject constructor(
         runAction { limits.refresh() }
         runAction { history.refresh() }
         runAction { tasks.restore() }
+        runAction { HabitCoordinator(database,tasks).refresh() }
     }
 
     fun erase() = runAction {

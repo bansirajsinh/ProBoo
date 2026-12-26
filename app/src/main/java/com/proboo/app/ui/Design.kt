@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -81,8 +82,37 @@ val colors @Composable get() = MaterialTheme.colorScheme
 val fonts @Composable get() = MaterialTheme.typography
 val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
 
+// Fixed light sources and translucent surfaces keep rendering independent of backdrop blur support.
+@Composable fun Modifier.aurora(): Modifier {
+    val bg=colors.background
+    val nightMode=bg.luminance()<.5f
+    val green=if(nightMode)Color(0xFF245841) else Color(0xFFBAEED4)
+    val blue=if(nightMode)Color(0xFF173B50) else Color(0xFFB8E6F2)
+    return background(bg).drawWithCache {
+        val left=Brush.radialGradient(listOf(green.copy(.68f),green.copy(0f)),
+            Offset(size.width*.04f,size.height*.05f),size.width*.85f)
+        val right=Brush.radialGradient(listOf(blue.copy(.66f),blue.copy(0f)),
+            Offset(size.width*1.06f,size.height*.56f),size.width*.92f)
+        onDrawBehind { drawRect(left);drawRect(right) }
+    }
+}
+
+@Composable fun Modifier.glass(): Modifier {
+    val dark=colors.background.luminance()<.5f
+    val shape=RoundedCornerShape(24.dp)
+    val glaze=if(dark)listOf(Color(0xA1304549),Color(0xA615222A),Color(0x9916232C))
+        else listOf(Color(0xF5FFFFFF),Color(0xA6FFFFFF),Color(0xDDFBFFFD))
+    val edge=if(dark) listOf(Color(0x45DAFFF3),Color(0x0DFFFFFF),Color(0x2238BCA8))
+        else listOf(Color.White,Color(0x9982B7A4),Color.White)
+    return clip(shape).background(Brush.linearGradient(glaze)).border(1.dp,Brush.linearGradient(edge),shape)
+}
+@Composable fun Signature(modifier:Modifier=Modifier) {
+    Text("made with 🩷 by Bansirajsinh",modifier,
+        style=fonts.labelSmall,color=colors.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+}
+
 @Composable fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),color=colors.surface) {
+    Surface(modifier.fillMaxWidth().glass(),shape=RoundedCornerShape(24.dp),color=Color.Transparent,contentColor=colors.onSurface) {
         Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
     }
 }

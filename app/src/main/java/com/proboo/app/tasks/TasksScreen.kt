@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.proboo.app.data.ToneSettings
+import com.proboo.app.ui.glass
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.catch
 import java.time.LocalDate
@@ -40,9 +42,12 @@ private val views = listOf("Today", "Tomorrow", "Upcoming", "All tasks", "Comple
     "Overdue", "Calendar", "Priority", "Category", "Archived")
 private val sortOptions = listOf("Due date", "Priority", "Category", "Title", "Newest", "Manual")
 private val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM")
-private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val dateTime = DateTimeFormatter.ofPattern("d MMM · HH:mm")
-internal fun Long.label() = local().format(dateTime)
+@Composable
+internal fun Long.label(): String {
+    val date = local()
+    return date.format(DateTimeFormatter.ofPattern("d MMM")) + " · " +
+        date.format(taskTime(ToneSettings.use24(LocalContext.current)))
+}
 
 internal fun Context.pickDay(day: LocalDate, selected: (LocalDate) -> Unit) {
     DatePickerDialog(this, { _, y, m, d -> selected(LocalDate.of(y, m + 1, d)) },
@@ -176,7 +181,7 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
 
     fun create() {
         val start = if (filterDay == today) defaultTime() else filterDay.atTime(9, 0).millis()
-        model.open(Plan(TaskOccurrenceEntity(start = start)))
+        model.open(newTask(start))
     }
 
     LaunchedEffect(add) { if (add) { create(); consumed() } }
@@ -290,8 +295,8 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
                             title = "${item.title} (copy)", archived = false, actual = 0, completed = null,
                             spawned = false, position = System.currentTimeMillis()),
                             steps = plan.steps.sortedBy { it.step }.map { it.copy(done = false) },
-                            reminder = plan.reminder?.copy(delivered = false, problem = null),
-                            alarm = plan.alarm?.copy(delivered = false, problem = null, snooze = null)))
+                            reminder = plan.reminder?.copy(delivered = false, beforeDelivered = false, problem = null),
+                            alarm = plan.alarm?.copy(delivered = false, beforeDelivered = false, problem = null, snooze = null)))
                     },
                     archive = { scope.update(repo) { repo.save(plan.copy(item = item.copy(archived = !item.archived))) } },
                     delete = { remove(plan) },
@@ -423,8 +428,8 @@ private fun TaskRow(
                     change.consume()
                     dx = (dx + offset).coerceIn(-size.width * .55f, size.width * .55f)
                 }
-            }, shape = RoundedCornerShape(20.dp), color = cs.surface) {
-            Column(Modifier.padding(vertical = 8.dp)) {
+            }.glass(), shape = RoundedCornerShape(24.dp), color = Color.Transparent, contentColor = cs.onSurface) {
+            Column(Modifier.padding(vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CheckTask(item, toggle)
                     Column(Modifier.weight(1f).alpha(alpha), verticalArrangement = Arrangement.spacedBy(4.dp)) {

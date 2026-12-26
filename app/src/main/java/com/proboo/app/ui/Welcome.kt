@@ -24,7 +24,7 @@ import com.proboo.app.tasks.TasksScreen
 
 @Composable
 private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
-    var name by rememberSaveable { mutableStateOf(p.name) }
+    var name by rememberSaveable(p.name) { mutableStateOf(p.name) }
     var screen by rememberSaveable { mutableStateOf(p.goal.toString()) }
     var focus by rememberSaveable { mutableStateOf(p.focus.toString()) }
     val s=screen.toIntOrNull() ?: 0
@@ -48,7 +48,7 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
     val titles=listOf("Welcome to ProBoo","Set your goals","What pulls you away?","Where do you work?",
         "Set app limits","Choose your access","Plan your rewards","Your first task","Ready for today")
     BackHandler(step>0) { step-- }
-    Column(Modifier.fillMaxSize().background(colors.background).padding(vertical=8.dp),
+    Column(Modifier.fillMaxSize().aurora().padding(vertical=8.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max=680.dp).fillMaxWidth().weight(1f)) {
             Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -68,7 +68,8 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
                             Heading(titles[index])
                             Text(if(index==0)"Own your time.\nDesign your day." else "One thing\nat a time.",style=fonts.displayMedium)
                             Hint(if(index==0)"Set boundaries for distracting apps, turn focused work into extra minutes and keep your tasks together. Everything stays on this phone."
-                                else "Adjust goals and permissions from your profile at any time. Start with one task or a short focus session.")
+                                else "Adjust goals and permissions from Settings at any time. Start with one task or a short focus session.")
+                            Signature()
                         }
                         1 -> Column(Modifier.verticalScroll(rememberScrollState()).padding(gutter)) {
                             Goals(p,"Save and continue") { vm.save(it); step=2 }
@@ -132,6 +133,8 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
         } }
         item { Panel {
             listOf(Triple(Icons.Rounded.AdminPanelSettings,"Permission centre","access"),
+                Triple(Icons.Rounded.PersonOutline,"Edit profile","profile"),
+                Triple(Icons.Rounded.CalendarMonth,"Daily planner","calendar"),
                 Triple(Icons.Rounded.Spa,"Habits and routines","habits"),
                 Triple(Icons.Rounded.PrivacyTip,"Privacy and data","privacy")).forEach { (icon,label,id) ->
                 Row(Modifier.fillMaxWidth().clickable {open(id)}.heightIn(min=52.dp),
@@ -143,7 +146,9 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
             }
             RewardSettings(vm.focus)
         } }
-        item { Goals(p,"Save goals") { vm.save(it); vm.message.value="Goals updated" } }
-        item { Hint("ProBoo  /  1.0.0     ·     Own your time. Design your day.") }
+        item { SoundSettings(vm) }
+        item { Panel { MotivationSettings(vm) {open("access")} } }
+        item { Goals(p,"Save goals") { vm.save(it,"Goals updated") } }
+        item { Hint("ProBoo  /  1.1.0     ·     Own your time. Design your day.") }
     }
 }

@@ -42,6 +42,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.proboo.app.limits.LimitRepository
+import com.proboo.app.data.ToneSettings
+import com.proboo.app.ui.glass
 import kotlinx.coroutines.*
 import java.time.Instant
 import java.time.LocalDate
@@ -60,12 +62,17 @@ internal fun duration(ms: Long): String {
     return String.format(Locale.ROOT, "%02d:%02d", sec / 60, sec % 60)
 }
 
-internal fun timestamp(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-    .format(DateTimeFormatter.ofPattern("d MMM  ·  HH:mm"))
+@Composable
+internal fun timestamp(ms: Long): String {
+    val pattern = if (ToneSettings.use24(LocalContext.current)) "d MMM  ·  HH:mm" else "d MMM  ·  h:mm a"
+    val formatter = remember(pattern, Locale.getDefault()) { DateTimeFormatter.ofPattern(pattern) }
+    return Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(formatter)
+}
 
 @Composable
 internal fun SurfaceSection(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = SoftCorner, color = MaterialTheme.colorScheme.surface) {
+    Surface(Modifier.fillMaxWidth().glass(), shape = SoftCorner, color = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.padding(16.dp), verticalArrangement = gap, content = content)
     }
 }
@@ -220,7 +227,7 @@ fun FocusScreen(
                 FilledTonalButton(onClick = { showWallet = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Outlined.Toll, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("$balance min")
+                    Text("Rewards · $balance min")
                 }
             }
         }
@@ -232,7 +239,7 @@ fun FocusScreen(
         }
         if (current != null) {
             item("timer") {
-                CurrentSession(current, active, repo, permissions, noise, { noise = !noise }) { summary ->
+                CurrentSession(current, active, repo, permissions, noise, { noise = !noise }, runAction) { summary ->
                     if (current.taskId == taskId) {
                         taskId = null
                         goal = ""
@@ -345,12 +352,11 @@ private fun SwitchRow(label: String, checked: Boolean, change: (Boolean) -> Unit
 @Composable
 private fun CurrentSession(
     s: FocusSession, active: Boolean, repo: FocusRepository, permissions: () -> Unit,
-    noise: Boolean, toggleNoise: () -> Unit, done: (String) -> Unit
+    noise: Boolean, toggleNoise: () -> Unit, runAction: (suspend () -> Unit) -> Unit, done: (String) -> Unit
 ) {
     val review = s.status == "REVIEW"
     val paused = s.status == "PAUSED"
     val stopwatch = s.kind == "Stopwatch"
-    val runAction = rememberAction(repo)
     var outcome by rememberSaveable(s.id) { mutableStateOf("") }
     var confirmStop by rememberSaveable(s.id) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -440,6 +446,7 @@ private fun FocusDial(target: Long, elapsed: Long, label: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = 272.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+            val dialWidth = maxWidth.value
             Canvas(Modifier.fillMaxSize().padding(8.dp)) {
                 val w = 9.dp.toPx()
                 val radius = size.minDimension / 2 - w
@@ -458,7 +465,7 @@ private fun FocusDial(target: Long, elapsed: Long, label: String) {
             Column(Modifier.fillMaxWidth(0.72f), horizontalAlignment = Alignment.CenterHorizontally) {
                 val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val digits = duration(ms)
-                Text(digits, maxLines = 1, fontSize = (maxWidth.value * 0.96f / digits.length / scale.coerceAtLeast(1f)).sp,
+                Text(digits, maxLines = 1, fontSize = (dialWidth * 0.96f / digits.length / scale.coerceAtLeast(1f)).sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
                 Text(label, style = MaterialTheme.typography.labelLarge, color = primary, textAlign = TextAlign.Center)
             }

@@ -1,11 +1,6 @@
 package com.proboo.app.tasks
 
 import android.app.TimePickerDialog
-import android.content.Intent
-import android.media.RingtoneManager
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -23,7 +18,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.IntentCompat
+import com.proboo.app.data.ToneSettings
+import com.proboo.app.ui.glass
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -36,23 +32,18 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
     val ctx = LocalContext.current
     var extra by rememberSaveable { mutableStateOf(t.notes.isNotEmpty() || t.tags.isNotEmpty()) }
     var checklist by rememberSaveable { mutableStateOf("") }
-    val current by rememberUpdatedState(draft)
-    val ringtone = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.let { response ->
-            val uri = IntentCompat.getParcelableExtra(response, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
-            model.draft = current.copy(alarm = current.alarm?.copy(sound = uri?.toString().orEmpty()))
-        }
-    }
     fun update(task: TaskOccurrenceEntity) {
         model.draft = draft.copy(item = task)
     }
     fun due(value: Long, start: Long = t.start) {
         model.draft = draft.copy(item = t.copy(start = start, due = value, anchor = if (start == t.start) t.anchor else 0),
             reminder = draft.reminder?.let {
-                if (it.time == t.due && !it.delivered) it.copy(time = value, problem = null) else it
+                if (it.time == t.due && !it.delivered && value != it.time)
+                    it.copy(time = value, beforeDelivered = false, problem = null) else it
             },
             alarm = draft.alarm?.let {
-                if (it.time == t.due && !it.delivered) it.copy(time = value, problem = null, snooze = null) else it
+                if (it.time == t.due && !it.delivered && value != it.time)
+                    it.copy(time = value, beforeDelivered = false, problem = null, snooze = null) else it
             })
     }
     fun addStep() {
@@ -103,8 +94,11 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                 Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f)
                     .verticalScroll(rememberScrollState()).padding(20.dp, 8.dp, 20.dp, 40.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Field("Task title", t.title) { update(t.copy(title = it)) }
-                    Field("Description", t.description, multi = true) { update(t.copy(description = it)) }
+                    Column(Modifier.fillMaxWidth().glass().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Field("Task title", t.title) { update(t.copy(title = it)) }
+                        Field("Description", t.description, multi = true) { update(t.copy(description = it)) }
+                    }
                     Section("Priority")
                     Chips(priorities, priorities[t.priority]) {
                         val index = priorities.indexOf(it)
@@ -140,7 +134,11 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                         }
                         if (t.cycle != "Once") Small("The next task is created on completion. Missed dates are skipped.")
                     } else Small("A later occurrence already exists. Edit that task to change the schedule.")
-                    Section("Alerts")
+                    Column(Modifier.fillMaxWidth().glass().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Alerts", style = MaterialTheme.typography.titleMedium, color = cs.primary)
+                        Small("Each enabled alert fires 5 minutes early and again at its scheduled time. Complete the task to cancel both.")
+                    }
                     Toggle("Enable reminder", draft.reminder != null) {
                         model.draft = draft.copy(reminder = if (it) ReminderEntity(t.id, t.due) else null)
                     }
@@ -148,7 +146,7 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                         Moment("Notify", r.time) {
                             model.draft = draft.copy(reminder = ReminderEntity(t.id, it))
                         }
-                        (r.problem ?: if (r.delivered) "Delivered" else null)?.let { Small(it) }
+                        AlertSchedule(r.time, r.beforeDelivered, r.delivered, r.problem)
                     }
                     HorizontalDivider()
                     Toggle("Enable ringing alarm", draft.alarm != null) {
@@ -156,24 +154,16 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                     }
                     draft.alarm?.let { alarm ->
                         Moment("Ring", alarm.trigger()) {
-                            model.draft = draft.copy(alarm = alarm.copy(time = it, snooze = null, delivered = false, problem = null))
+                            model.draft = draft.copy(alarm = alarm.copy(time = it, snooze = null, delivered = false,
+                                beforeDelivered = false, problem = null))
                         }
-                        (alarm.problem ?: if (alarm.delivered) "Delivered" else null)?.let { Small(it) }
+                        AlertSchedule(alarm.trigger(), alarm.beforeDelivered, alarm.delivered, alarm.problem,
+                            alarm.snooze != null)
                         Toggle("Vibrate", alarm.vibrate) {
                             model.draft = draft.copy(alarm = alarm.copy(vibrate = it))
                         }
-                        OutlinedButton({
-                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                                    alarm.sound.takeIf { it.isNotEmpty() }?.let(Uri::parse)
-                                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-                            runCatching { ringtone.launch(intent) }.onFailure {
-                                model.warning = "Your phone has no tone picker. The system alarm tone will be used."
-                            }
-                        }) { Text(if (alarm.sound.isEmpty()) "Choose sound · Device default" else "Change selected alarm tone") }
+                        Small("Sound · ${ToneSettings.title(ctx)}")
+                        Small("Change the tone for all task and habit alarms in Settings.")
                         NumberField("Stop after 1–30 minutes", alarm.maxMinutes) {
                             model.draft = draft.copy(alarm = alarm.copy(maxMinutes = it))
                         }
@@ -247,6 +237,7 @@ private fun Toggle(title: String, enabled: Boolean, change: (Boolean) -> Unit) {
 private fun Moment(label: String, time: Long, selected: (Long) -> Unit) {
     val ctx = LocalContext.current
     val date = time.local()
+    val use24 = ToneSettings.use24(ctx)
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,13 +250,25 @@ private fun Moment(label: String, time: Long, selected: (Long) -> Unit) {
             OutlinedButton({
                 TimePickerDialog(ctx, { _, hour, minute ->
                     selected(date.toLocalDate().atTime(hour, minute).millis())
-                }, date.hour, date.minute, true).show()
+                }, date.hour, date.minute, use24).show()
             }, Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$label time" },
                 contentPadding = PaddingValues(8.dp)) {
-                Text(date.format(DateTimeFormatter.ofPattern("HH:mm")))
+                Text(date.format(taskTime(use24)))
             }
         }
     }
+}
+
+@Composable
+private fun AlertSchedule(time: Long, early: Boolean, delivered: Boolean, issue: String?, snoozed: Boolean = false) {
+    Small(when {
+        issue != null -> issue
+        delivered -> "Delivered"
+        snoozed -> "Snoozed · only the next ring is pending"
+        early -> "Early alert delivered"
+        time - LEAD <= System.currentTimeMillis() -> "The early alert time has passed."
+        else -> "Early alert · ${(time - LEAD).label()}"
+    })
 }
 
 @Composable

@@ -25,6 +25,20 @@ private const val disclosure = "ProBoo receives app package names and window cha
 
 @Composable
 private fun PermissionRow(icon:ImageVector,title:String,why:String,on:Boolean,request:()->Unit) {
+    val context=LocalContext.current
+    var details by rememberSaveable(title) { mutableStateOf(title=="App limits" && !on) }
+    val steps=when(title) {
+        "App limits" -> listOf(
+            "Tap Set up, read the separate disclosure and agree only if you want package monitoring.",
+            "In Android Settings, open Accessibility. Look under Downloaded apps, Installed apps or Installed services. On some phones it is under Additional settings → Accessibility.",
+            "Choose ProBoo app limits, enable Use ProBoo app limits and review Android’s confirmation. A shortcut alone does not turn on the service.",
+            "Return here and look for Active. In App limits, select a nonessential app, enable Apply limits, then save. Test a short rule and leave the app before trying again."
+        )
+        "Usage access" -> listOf("Open Special app access → Usage access.", "Choose ProBoo and switch on Permit usage access.", "Return to Home and pull down to update. This allows reports. Blocking is separate.")
+        "Notifications" -> listOf("Choose Allow in the notification prompt. If no prompt appears, open App info → Notifications.", "Enable notifications and the individual channels for reminders, ringing alarms, focus and motivation as needed.", "Check Do Not Disturb if alerts are quiet.")
+        "Alarms & reminders" -> listOf("Open Special app access → Alarms & reminders.", "Select ProBoo and enable Allow setting alarms. Android 10 and 11 manage this automatically.", "Return here, allow notifications and choose a ringing alarm on a task or habit.")
+        else -> listOf("Open Special app access → Full-screen notifications or Full-screen alerts.", "Select ProBoo and enable full-screen intents if available. On Android 13 or earlier, Android controls this automatically.", "When unlocked, a heads-up notification can appear instead. Check alarm notifications and lock-screen visibility.")
+    }
     Panel {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Symbol(icon)
@@ -35,7 +49,26 @@ private fun PermissionRow(icon:ImageVector,title:String,why:String,on:Boolean,re
             }
         }
         Hint(why)
-        OutlinedButton(request,Modifier.heightIn(min=48.dp)) { Text(if(on) "Manage access" else "Set up") }
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Button(request,Modifier.heightIn(min=48.dp)) { Text(if(on) "Manage access" else "Set up") }
+            TextButton({details=!details}) { Text(if(details)"Hide guide" else "Step-by-step guide") }
+        }
+        if(details) {
+            steps.forEachIndexed { i,step ->
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text((i+1).toString(),style=fonts.titleSmall,color=colors.primary)
+                    Hint(step)
+                }
+            }
+            if(title=="App limits") {
+                Heading("Missing or greyed out?")
+                Hint("Search Android Settings for Accessibility, not App limits. If Android restricts a sideloaded app, verify its source first. App info → ⋮ may offer Allow restricted settings. Read Android’s warning and decide whether you trust this build. If the control is unavailable, keep it off. No permission is granted automatically.")
+                TextButton({
+                    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                }) {Text("Open ProBoo app info")}
+                Hint("If enabled but inactive, turn the service off and back on. After a restart, unlock the device. Check whether your work profile or battery settings pause ProBoo.")
+            }
+        }
     }
 }
 
@@ -58,12 +91,12 @@ fun PermissionCentre(vm:MainModel,active:Boolean) {
     }
     LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item { Hint("Choose only the features you want. You can change any access later in Android Settings.") }
+        item { PermissionRow(Icons.Rounded.LockClock,"App limits",
+            "Find ProBoo app limits in Android Accessibility. This service enforces rules and times selected-app focus.",active) { consent=true } }
         item { PermissionRow(Icons.Rounded.QueryStats,"Usage access",
             "Select ProBoo and allow usage access to see foreground time and openings. Without it, screen-time reports cannot update.",a.usage) {
             launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,uri),Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         } }
-        item { PermissionRow(Icons.Rounded.LockClock,"App limits",
-            "Enable ProBoo app limits under Accessibility. Without a connected service, blocking and selected-app focus are inactive.",active) { consent=true } }
         item { PermissionRow(Icons.Rounded.NotificationsNone,"Notifications",
             "Allow task reminders, alarm controls and focus alerts. Check individual channels if alerts are silent.",a.alerts) {
             if(Build.VERSION.SDK_INT>=33 && !a.alerts) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)

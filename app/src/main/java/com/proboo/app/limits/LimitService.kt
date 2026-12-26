@@ -230,7 +230,8 @@ class LimitService : AccessibilityService() {
             wake(event, boundary)
             return
         }
-        val reset = "Resets " + r.nextReset(now).format(DateTimeFormatter.ofPattern("EEE, HH:mm"))
+        val reset = "Resets " + r.nextReset(now).format(DateTimeFormatter.ofPattern(
+            if(com.proboo.app.data.ToneSettings.use24(this)) "EEE, HH:mm" else "EEE, h:mm a",java.util.Locale.US))
         if (visit == null) {
             val totals = dao.total(pkg, r.bucket(now)) ?: Totals()
             val wait = r.cooldownLeft(totals, event.wall)

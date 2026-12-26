@@ -54,6 +54,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
     val route = current?.destination?.route ?: "home"
     val tab = tabs.find { it.id == route }
     var add by rememberSaveable { mutableStateOf(false) }
+    var alarm by rememberSaveable { mutableStateOf(false) }
     var wallet by rememberSaveable { mutableStateOf(false) }
     var taskId by rememberSaveable { mutableStateOf<Long?>(null) }
     var taskTitle by rememberSaveable { mutableStateOf("") }
@@ -73,12 +74,15 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
         }
     }
     LaunchedEffect(destination) {
-        if (destination in tabs.map { it.id } + "wallet") open(destination!!)
+        if (destination in tabs.map { it.id } + listOf("wallet","habits","calendar","access")) open(destination!!)
         consumed()
     }
     val large = LocalDensity.current.fontScale > 1.24f
+    if(alarm) QuickAlarm(vm,{alarm=false}) {open("access")}
     Scaffold(
-        modifier=Modifier.imePadding(),
+        modifier=Modifier.aurora().imePadding(),
+        containerColor=androidx.compose.ui.graphics.Color.Transparent,
+        contentColor=colors.onBackground,
         snackbarHost={ SnackbarHost(feedback) },
         topBar={
             Row(Modifier.fillMaxWidth().statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -93,6 +97,8 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                     Text(when(route) {
                         "home" -> "Hello" + profile.name.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
                         "settings" -> "Your space"
+                        "profile" -> "Profile"
+                        "calendar" -> "Daily planner"
                         "privacy" -> "Privacy"
                         "habits" -> "Habits"
                         "access" -> "Permission centre"
@@ -100,8 +106,11 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                     },style=fonts.headlineMedium)
                 }
                 if(tab!=null) {
+                    if(route=="home") IconButton(onClick={open("calendar")}) { Icon(Icons.Rounded.CalendarMonth,"Daily planner") }
+                    IconButton(onClick={alarm=true}) { Icon(Icons.Rounded.Alarm,"Quick alarm") }
                     IconButton(onClick={open("settings")}) { Icon(Icons.Rounded.Settings,"Settings") }
-                    Box(Modifier.size(48.dp).clickable { open("settings") }
+                    if(!large && (route!="home" || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=390))
+                    Box(Modifier.size(48.dp).clickable { open("profile") }
                         .semantics { contentDescription="Profile" }, contentAlignment=Alignment.Center) {
                         Box(Modifier.size(38.dp).background(colors.primaryContainer,CircleShape),
                             contentAlignment=Alignment.Center) {
@@ -112,15 +121,20 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
             }
         },
         bottomBar={
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Signature(Modifier.fillMaxWidth().padding(vertical=3.dp))
             if (tab!=null) BoxWithConstraints {
                 val compact=large || maxWidth < 370.dp
-                NavigationBar(containerColor=colors.surface) {
+                NavigationBar(modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp).glass(),
+                    windowInsets=WindowInsets(0,0,0,0),containerColor=androidx.compose.ui.graphics.Color.Transparent,
+                    contentColor=colors.onSurface) {
                     tabs.forEach { b ->
                         val selected=b==tab
                         NavigationBarItem(selected,{open(b.id)},icon={ Icon(b.icon,if(compact) b.title else null) },
                             label=if(compact) null else {{ Text(b.title,style=fonts.labelSmall,maxLines=1) }})
                     }
                 }
+            }
             }
         }
     ) { padding ->
@@ -142,7 +156,14 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                 composable("settings") { SettingsPanel(vm,profile,open) }
                 composable("access") { PermissionCentre(vm,active) }
                 composable("privacy") { Privacy(vm) }
-                composable("habits") { HabitScreen(vm) }
+                composable("habits") { HabitScreen(vm,open) }
+                composable("calendar") { Planner(vm,open) }
+                composable("profile") {
+                    androidx.compose.foundation.lazy.LazyColumn(contentPadding=gutter) {
+                        item { ProfileEditor(profile,vm) }
+                        item { TextButton({open("settings")}) { Text("Settings and goals") } }
+                    }
+                }
             }
         }
     }

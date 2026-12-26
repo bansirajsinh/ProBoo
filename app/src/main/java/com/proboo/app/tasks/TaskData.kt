@@ -3,6 +3,8 @@ package com.proboo.app.tasks
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Entity(tableName = "tasks")
 data class TaskEntity(
@@ -15,7 +17,8 @@ data class TaskEntity(
     tableName = "task_occurrences",
     foreignKeys = [ForeignKey(entity = TaskEntity::class, parentColumns = ["taskId"],
         childColumns = ["taskId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index(value = ["taskId", "ordinal"], unique = true), Index("due"), Index("completed")]
+    indices = [Index(value = ["taskId", "ordinal"], unique = true), Index("due"), Index("completed"),
+        Index(value = ["habitKey"], unique = true)]
 )
 data class TaskOccurrenceEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -41,7 +44,8 @@ data class TaskOccurrenceEntity(
     val completed: Long? = null,
     val archived: Boolean = false,
     val updated: Long = System.currentTimeMillis(),
-    val position: Long = updated
+    val position: Long = updated,
+    val habitKey: String? = null
 )
 
 @Entity(tableName = "task_steps", primaryKeys = ["occurrence", "step"],
@@ -53,7 +57,8 @@ data class SubtaskEntity(val occurrence: Long, val step: Int, val title: String,
     parentColumns = ["id"], childColumns = ["occurrence"], onDelete = ForeignKey.CASCADE)])
 data class ReminderEntity(
     @PrimaryKey val occurrence: Long, val time: Long, val delivered: Boolean = false,
-    val problem: String? = null
+    val problem: String? = null,
+    @ColumnInfo(defaultValue = "0") val beforeDelivered: Boolean = false
 )
 
 @Entity(tableName = "alarms", foreignKeys = [ForeignKey(entity = TaskOccurrenceEntity::class,
@@ -61,7 +66,8 @@ data class ReminderEntity(
 data class AlarmEntity(
     @PrimaryKey val occurrence: Long, val time: Long,
     val sound: String = "", val vibrate: Boolean = true, val maxMinutes: Int = 5,
-    val delivered: Boolean = false, val snooze: Long? = null, val problem: String? = null
+    val delivered: Boolean = false, val snooze: Long? = null, val problem: String? = null,
+    @ColumnInfo(defaultValue = "0") val beforeDelivered: Boolean = false
 ) {
     fun trigger() = snooze ?: time
 }
@@ -77,8 +83,20 @@ data class TaskStat(val id: Long, val title: String, val due: Long, val complete
 
 @Dao
 interface TaskDao {
-    @Transaction @Query("SELECT * FROM task_occurrences ORDER BY due, id")
+    @Transaction @Query("SELECT * FROM task_occurrences WHERE habitKey IS NULL ORDER BY due, id")
     fun observe(): Flow<List<Plan>>
+
+    @Transaction @Query("SELECT * FROM task_occurrences WHERE habitKey IS NOT NULL ORDER BY due")
+    fun habitPlans(): Flow<List<Plan>>
+
+    @Query("SELECT habitKey FROM task_occurrences WHERE habitKey IS NOT NULL")
+    suspend fun existingHabitKeys(): List<String>
+
+    @Transaction @Query("SELECT * FROM task_occurrences WHERE habitKey=:key")
+    suspend fun findHabit(key: String): Plan?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM checkins WHERE habit=:id AND day=:day)")
+    suspend fun habitComplete(id: Long, day: String): Boolean
 
     @Transaction @Query("SELECT * FROM task_occurrences WHERE id=:id")
     suspend fun find(id: Long): Plan?
@@ -92,7 +110,7 @@ interface TaskDao {
              OR id IN (SELECT occurrence FROM reminders WHERE delivered=0))""")
     suspend fun pending(zone: String): List<Plan>
 
-    @Query("SELECT id, title, due, completed FROM task_occurrences WHERE archived=0 ORDER BY due")
+    @Query("SELECT id, title, due, completed FROM task_occurrences WHERE archived=0 AND habitKey IS NULL ORDER BY due")
     fun stats(): Flow<List<TaskStat>>
 
     @Query("SELECT EXISTS(SELECT 1 FROM reward_transactions WHERE source=:source AND sessionId IS NULL AND minutes>0)")
@@ -149,7 +167,8 @@ internal fun Plan.next(now: Long, zone: ZoneId = ZoneId.systemDefault()): Plan? 
             start = move(t.start), due = maxOf(move(t.due), move(t.start)), updated = now, position = now),
         steps.map { it.copy(occurrence = 0, done = false) },
         reminder?.let { ReminderEntity(0, move(it.time)) },
-        alarm?.let { it.copy(occurrence = 0, time = move(it.time), snooze = null, delivered = false, problem = null) }
+        alarm?.let { it.copy(occurrence = 0, time = move(it.time), snooze = null, delivered = false,
+            beforeDelivered = false, problem = null) }
     )
 }
 
@@ -160,4 +179,27 @@ internal fun scheduleProblem(time: Long, now: Long, notifications: Boolean, exac
         alarm && !exact -> "Paused · grant Alarms & reminders access"
         else -> null
     }
+
+internal const val LEAD = 5 * 60_000L
+
+private val amPm = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+private val clock24 = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+internal fun taskTime(use24: Boolean) = if (use24) clock24 else amPm
+
+/** The secondary trigger has a different Android identity and delivery receipt.
+ * An early broadcast delayed until the main deadline must never replace the main alert. */
+internal fun validTrigger(
+    scheduled: Long, delivered: Boolean, beforeDelivered: Boolean, snooze: Long?,
+    eventTime: Long, before: Boolean, now: Long
+): Boolean {
+    if (delivered || eventTime > now + 1000L) return false
+    return if (before) {
+        snooze == null && !beforeDelivered && eventTime == scheduled - LEAD && now < scheduled
+    } else eventTime == (snooze ?: scheduled)
+}
+
+internal fun newTask(start: Long): Plan {
+    val item = TaskOccurrenceEntity(start = start)
+    return Plan(item, reminder = ReminderEntity(0, item.due))
+}
 

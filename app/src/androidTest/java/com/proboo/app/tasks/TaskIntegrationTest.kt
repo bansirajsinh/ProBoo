@@ -28,6 +28,27 @@ class TaskIntegrationTest {
 
     @After fun close() = db.close()
 
+    @Test fun earlySilencePreservesMainAndCannotSilenceNextPhase() = runBlocking {
+        val dao=db.tasks()
+        val series=dao.create(TaskEntity())
+        val item=TaskOccurrenceEntity(taskId=series,title="Morning")
+        val id=dao.insert(item)
+        val time=System.currentTimeMillis()+LEAD
+        val alarm=AlarmEntity(id,time,beforeDelivered=true)
+        dao.save(alarm)
+        val early=Ring(item.copy(id=id),alarm,time-LEAD,true)
+        repo.ringing.value=listOf(early)
+        repo.silence(id,at=time-LEAD)
+        assertTrue(repo.ringing.value.isEmpty())
+        assertEquals(alarm,dao.find(id)!!.alarm)
+        assertTrue(validTrigger(time,false,true,null,time,false,time))
+        repo.ringing.value=listOf(early.copy(at=time,before=false))
+        repo.silence(id,at=time-LEAD)
+        assertEquals(time,repo.ringing.value.single().at)
+        repo.silence(id,at=time)
+        assertTrue(repo.ringing.value.isEmpty())
+    }
+
     @Test fun crudAndSingleSuccessorOnConcurrentCompletion() = runBlocking {
         val step = SubtaskEntity(0, 0, "Outline")
         val p = repo.save(Plan(TaskOccurrenceEntity(title = "Study", cycle = "Daily",
@@ -96,10 +117,35 @@ class TaskIntegrationTest {
         }
         compose.onAllNodesWithText("Add task").onFirst().performClick()
         compose.onNode(hasSetTextAction() and hasText("Task title")).performTextInput("Review plans")
+        compose.onNodeWithContentDescription("Enable reminder").performScrollTo().assertIsOn().performClick()
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("Complete Review plans").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Complete Review plans").performClick()
         compose.waitUntil(5000) { runBlocking { repo.stats.first().single().completed != null } }
+    }
+
+    @Test fun hiddenHabitRefreshPreservesEarlyDeliveryAndPrimarySnooze() = runBlocking {
+        // Insert a row directly so no AlarmManager registration or playback is needed.
+        val habits = db.habits()
+        val habitId = habits.insert(com.proboo.app.data.Habit(name = "Walk", period = "Evening"))
+        val day = "2026-04-04"
+        val key = "$habitId/$day"
+        val dao = db.tasks()
+        val time = System.currentTimeMillis() - 120000L
+        val id = dao.insert(TaskOccurrenceEntity(taskId = dao.create(TaskEntity()), habitKey = key,
+            title = "Walk", start = time, due = time))
+        dao.save(ReminderEntity(id, time, delivered = true, beforeDelivered = true))
+        val alarm = AlarmEntity(id, time, beforeDelivered = true, snooze = time + 300000L)
+        dao.save(alarm)
+        repo.syncHabit(key, "Walk", time, remind = true, ring = true)
+        assertEquals(alarm, dao.findHabit(key)!!.alarm)
+        assertEquals(listOf(key), dao.existingHabitKeys())
+        assertTrue(repo.plans.first().isEmpty())
+        assertTrue(repo.stats.first().isEmpty())
+        repo.setDone(id, true)
+        assertEquals(day, habits.checkins().first().single().day)
+        repo.syncHabit(key, "Walk", time, remind = true, ring = true)
+        assertNull(dao.findHabit(key))
     }
 }
 

@@ -21,11 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.proboo.app.R
+import com.proboo.app.data.ToneSettings
+import com.proboo.app.ui.glass
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 private const val PLAYER = 63110
@@ -40,7 +41,7 @@ class RingService : Service() {
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private var player: MediaPlayer? = null
     private var timeout: Job? = null
-    private var active: Plan? = null
+    private var active: Ring? = null
     private var loading = 0
     private var foreground = false
     private val notices by lazy { requireNotNull(getSystemService(NotificationManager::class.java)) }
@@ -80,7 +81,8 @@ class RingService : Service() {
         scope.launch {
             try {
                 if (intent?.action == RING) {
-                    repo.trigger(intent.getLongExtra("id", -1), intent.getLongExtra("time", -1), true)
+                    repo.trigger(intent.getLongExtra("id", -1), intent.getLongExtra("time", -1), true,
+                        intent.getBooleanExtra("before", false))
                 }
             } catch (_: Exception) {
                 repo.error.value = "Alarm could not start. Review device storage and alarm permissions."
@@ -92,7 +94,7 @@ class RingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun show(queue: List<Plan>) {
+    private fun show(queue: List<Ring>) {
         val p = queue.firstOrNull()
         if (p == null) {
             releaseSound()
@@ -106,16 +108,21 @@ class RingService : Service() {
         }
         val newAlarm = active != p
         val id = p.item.id
-        val info = p.alarm ?: return
+        val info = p.alarm
         val open = PendingIntent.getActivity(this, 938,
             Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS)
         val notification = base()
             .setContentTitle(p.item.title)
-            .setContentText(if (queue.size == 1) "Tap to manage alarm" else "${queue.size} alarms · tap to manage")
+            .setContentText(when {
+                p.before -> "5 minutes early · silence to keep the main alarm"
+                queue.size > 1 -> "${queue.size} alarms · tap to manage"
+                else -> "Tap to manage alarm"
+            })
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Complete", command(COMPLETE, id)).build())
-            .addAction(Notification.Action.Builder(null, "5 min", command(NAP, id)).build())
-            .addAction(Notification.Action.Builder(null, "Silence", command(STOP, id)).build())
+            .addAction(Notification.Action.Builder(null, "Complete", command(COMPLETE, id, p.at)).build())
+        if (!p.before) notification.addAction(Notification.Action.Builder(null,
+            "5 min", command(NAP, id, p.at)).build())
+        notification.addAction(Notification.Action.Builder(null, "Silence", command(STOP, id, p.at)).build())
         if (newAlarm && (Build.VERSION.SDK_INT < 34 || notices.canUseFullScreenIntent())) {
             notification.setFullScreenIntent(open, true)
         }
@@ -124,15 +131,16 @@ class RingService : Service() {
             notices.cancel(LOADING)
         } catch (_: RuntimeException) {
             releaseSound()
-            scope.launch { repo.silence(id, note = "Playback blocked by Android") }
+            scope.launch { repo.silence(id, note = "Playback blocked by Android", at = p.at) }
             return
         }
         if (!newAlarm) return
         releaseSound()
         active = p
         timeout = scope.launch {
-            delay(info.maxMinutes.coerceIn(1, 30) * 60000L)
-            repo.silence(id, note = "Silenced at safety limit")
+            val safety = info.maxMinutes.coerceIn(1, 30) * 60000L
+            delay(if (p.before) minOf(safety, (info.time - System.currentTimeMillis()).coerceAtLeast(1L)) else safety)
+            repo.silence(id, note = "Silenced at safety limit", at = p.at)
         }
         if (info.vibrate) {
             runCatching {
@@ -145,7 +153,7 @@ class RingService : Service() {
                 }
             }.onFailure { repo.error.value = "Vibration is unavailable." }
         }
-        play(info.sound.takeIf { it.isNotEmpty() }?.let(Uri::parse))
+        play(ToneSettings.uri(this).takeIf { it.isNotEmpty() }?.let(Uri::parse))
     }
 
     private fun play(custom: Uri?) {
@@ -203,10 +211,11 @@ class AlarmActivity : ComponentActivity() {
                 return@setContent
             }
             val id = p.item.id
-            var clock by remember { mutableStateOf("") }
-            LaunchedEffect(Unit) {
+            val formatter = taskTime(ToneSettings.use24(this@AlarmActivity))
+            var clock by remember { mutableStateOf(LocalTime.now().format(formatter)) }
+            LaunchedEffect(formatter) {
                 while (true) {
-                    clock = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                    clock = LocalTime.now().format(formatter)
                     delay(1000)
                 }
             }
@@ -222,25 +231,33 @@ class AlarmActivity : ComponentActivity() {
                     ) {
                         Text("PROBOO    /    ALARM", color = MaterialTheme.colorScheme.primary)
                         Text(clock, style = MaterialTheme.typography.displayLarge)
-                        Text(p.item.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium)
+                        Column(Modifier.fillMaxWidth().glass().padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (p.before) "Upcoming · ${p.alarm.time.local().format(formatter)}"
+                                else if (p.item.habitKey != null) "Habit" else "Task",
+                                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            Text(p.item.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium)
+                        }
                         if (queue.size > 1) Text("${queue.size - 1} more waiting")
-                        Text("Rings up to ${p.alarm?.maxMinutes} min")
+                        Text(if (p.before) "Silence this alert to keep the main alarm."
+                            else "Rings up to ${p.alarm.maxMinutes} min")
                         Button(
-                            { act { repo.setDone(id, true) } },
+                            { act { repo.setDone(id, true, p.at) } },
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
                         ) {
                             Checkbox(false, null, colors = CheckboxDefaults.colors(
                                 uncheckedColor = MaterialTheme.colorScheme.onPrimary))
                             Spacer(Modifier.width(12.dp))
-                            Text("Complete task & stop alarm")
+                            Text(if (p.item.habitKey == null) "Complete task & stop alarm" else "Check in & stop alarm")
                         }
-                        for (mins in listOf(5, 10)) {
-                            OutlinedButton({ act { repo.silence(id, mins) } }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        if (!p.before) for (mins in listOf(5, 10)) {
+                            OutlinedButton({ act { repo.silence(id, mins, at = p.at) } }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text("Snooze $mins minutes")
                             }
                         }
-                        TextButton({ act { repo.silence(id) } }, Modifier.heightIn(min = 48.dp)) {
-                            Text("Emergency silence · leave incomplete")
+                        TextButton({ act { repo.silence(id, at = p.at) } }, Modifier.heightIn(min = 48.dp)) {
+                            Text(if (p.before) "Silence early alert" else "Emergency silence · leave incomplete")
                         }
                     }
                 }

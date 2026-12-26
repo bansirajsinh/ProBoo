@@ -1,0 +1,83 @@
+name: ProBoo Android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Test and build ProBoo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Use Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Validate wrapper and configure Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Prepare SDK 36 and Unix wrapper
+        run: |
+          set -euo pipefail
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+          ./gradlew --version
+
+      - name: Run unit tests and lint, compile device tests and debug APK
+        run: |
+          ./gradlew --stacktrace --continue \
+            :app:testDebugUnitTest :app:lintDebug \
+            :app:assembleDebugAndroidTest :app:assembleDebug
+
+      - name: Verify APK signature and file digest
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ProBoo.apk
+          cd dist
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
+            --verbose --print-certs ProBoo.apk | tee signature.txt
+          sha256sum ProBoo.apk | tee ProBoo.apk.sha256
+          sha256sum --check ProBoo.apk.sha256
+
+      - name: Upload verified debug APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: ProBoo-debug
+          if-no-files-found: error
+          path: |
+            dist/ProBoo.apk
+            dist/ProBoo.apk.sha256
+            dist/signature.txt
+
+      - name: Check optimized unsigned release build
+        run: ./gradlew --stacktrace :app:assembleRelease
+
+      - name: Preserve available test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ProBoo-reports
+          if-no-files-found: warn
+          path: |
+            app/build/reports/
+            app/build/test-results/testDebugUnitTest/
+            build/reports/problems/
+

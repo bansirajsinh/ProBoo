@@ -12,8 +12,8 @@ android {
         applicationId = "com.proboo.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -64,6 +64,8 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.59.2")
     ksp("com.google.dagger:hilt-compiler:2.59.2")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Room testing deserializes exported schemas. Keep its serializer ABI aligned with Navigation.
+    debugImplementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

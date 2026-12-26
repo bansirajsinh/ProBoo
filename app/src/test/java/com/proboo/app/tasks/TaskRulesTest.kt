@@ -79,5 +79,50 @@ class TaskRulesTest {
         assertNull(scheduleProblem(now + 1, now, true, true, true))
         assertNotNull(scheduleProblem(now, now, true, true, true))
     }
+
+    @Test fun reminderIsPreselectedAlarmRequiresExplicitChoice() {
+        val start = at("2027-01-01")
+        val plan = newTask(start)
+        assertEquals(plan.item.due, plan.reminder!!.time)
+        assertNull(plan.alarm)
+        assertFalse(plan.reminder.delivered)
+        assertFalse(plan.reminder.beforeDelivered)
+    }
+
+    @Test fun fiveMinuteAndPrimaryAlertsHaveIndependentReceipts() {
+        val due = at("2027-03-02")
+        val early = due - 300000L
+        assertTrue(validTrigger(due, false, false, null, early, true, early))
+        assertFalse(validTrigger(due, false, true, null, early, true, early))
+        assertFalse(validTrigger(due, false, false, null, early, true, due))
+        assertTrue(validTrigger(due, false, true, null, due, false, due))
+        assertTrue(validTrigger(due, false, false, null, due, false, due))
+        assertFalse(validTrigger(due, true, false, null, due, false, due))
+    }
+
+    @Test fun rescheduleAndSnoozeRejectObsoleteTriggers() {
+        val due = at("2026-12-23")
+        val snooze = due + LEAD
+        // Even if the old deadline matches the new lead time, the phase must match.
+        assertFalse(validTrigger(due + LEAD, false, false, null, due, false, due))
+        assertFalse(validTrigger(due, false, false, snooze, due - LEAD, true, due - LEAD))
+        assertFalse(validTrigger(due, false, true, snooze, due, false, due))
+        assertTrue(validTrigger(due, false, true, snooze, snooze, false, snooze))
+    }
+
+    @Test fun recurrenceRearmsBothAdvanceAlerts() {
+        val p = plan("2027-04-04", "Daily")
+        val n = p.copy(alarm = p.alarm!!.copy(beforeDelivered = true),
+            reminder = p.reminder!!.copy(beforeDelivered = true)).next(p.item.due, zone)!!
+        assertFalse(n.reminder!!.beforeDelivered)
+        assertFalse(n.alarm!!.beforeDelivered)
+    }
+
+    @Test fun clockLabelsDisambiguateNoonMidnightAndEvening() {
+        assertEquals("12:00 AM", LocalTime.MIDNIGHT.format(taskTime(false)))
+        assertEquals("12:00 PM", LocalTime.NOON.format(taskTime(false)))
+        assertEquals("8:05 PM", LocalTime.of(20, 5).format(taskTime(false)))
+        assertEquals("20:05", LocalTime.of(20, 5).format(taskTime(true)))
+    }
 }
 
