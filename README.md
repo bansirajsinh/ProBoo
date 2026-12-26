@@ -10,7 +10,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
   <a href="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml">
     <img src="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml/badge.svg" alt="ProBoo Android CI" />
   </a>
-  <img src="https://img.shields.io/badge/Version-2.0.0-8CE94C?style=flat" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/Version-2.1.0-8CE94C?style=flat" alt="Version 2.1.0" />
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
@@ -22,6 +22,9 @@ A personal, offline-first Android productivity app for intentional screen time, 
 ---
 
 ## Highlights
+
+- **App limits setup and testing** distinguishes a disabled Accessibility switch from a service waiting to reconnect. Use **Check this rule** for a real visit. After Android confirms the return to Home, the limit screen offers a quick exit, Focus and progress or rewards.
+- **Personal shortcuts** include a Home widget and a Quick Settings Focus tile. Profile and Analytics show four achievement badges derived from your saved records.
 
 - **Floating glass navigation** with a sliding selection, water-like highlights, high-contrast labels and compact layouts.
 - **Timer completion alerts** for both work and breaks. Ringing alarms show completion controls directly while ProBoo is open. Android controls full-screen delivery when the device is locked. Check **Settings → Permission centre → Full-screen alarms**.
@@ -78,7 +81,7 @@ ProBoo/
 │       │   ├── tasks/                             # Recurrence, scheduler, RingService & AlarmActivity
 │       │   └── ui/                                # Shell, Design, Home, Analytics, Habits, Planner, Access
 │       ├── main/res/                              # Manrope font, adaptive icon, theme & XML configs
-│       ├── test/                                  # JVM unit tests (55 passing)
+│       ├── test/                                  # JVM unit tests
 │       └── androidTest/                           # Room migration, navigation, focus, wallet & task tests
 ├── benchmark/                                     # Macrobenchmark & baseline profile module
 ├── .github/workflows/android.yml                  # CI workflow (tests, lint, debug & release checks)
@@ -118,6 +121,8 @@ Every sensitive permission is optional and controlled inside **Settings → Perm
 ---
 
 ## Getting Started
+
+For a local install use the supplied `ProBoo.apk` and compare its SHA-256 with `ProBoo.apk.sha256`. This 2.1.0 personal APK uses the existing local Android debug signing certificate with release optimizations. For development from the supplied ZIP, open the extracted folder in Android Studio and skip cloning.
 
 ### Prerequisites
 - **Android Studio** supporting AGP `9.0.1`
@@ -159,8 +164,8 @@ adb shell am start -n com.proboo.app/.MainActivity
 
 ## Testing
 
-- **JVM Unit Tests:** `55` tests passing (`0` failures) covering timeline interval math, daily score calculation, focus reward math & alert guards, app limit reducers & switch recovery, reset windows, task scheduling rules, and habit coordination.
-- **Instrumented Android Tests:** `17` tests passing covering Room schema migrations (`v1 → v2 → v3`), Compose five-tab navigation, focus deadline completion, concurrent reward wallet claims, limit persistence, and task CRUD/integration tests.
+- **JVM unit tests** cover timeline calculations, daily scores, focus rewards, alert guards, app limits, reset windows, task scheduling and habits.
+- **Instrumented Android tests** cover Room upgrades, navigation, timer completion, concurrent wallet claims, permission state, protected packages and task editing. See the included test report for results and phone-specific checks.
 - Run connected tests only on a disposable test device or emulator:
   ```bash
   ./gradlew :app:connectedDebugAndroidTest
@@ -180,7 +185,7 @@ adb shell am start -n com.proboo.app/.MainActivity
 ## License & Attribution
 
 - **Font:** [Manrope](licenses/Manrope-OFL.txt) bundled under the SIL Open Font License.
-- **Version:** `2.0.0` (`versionCode 4`) — Personal testing build.
+- **Version:** `2.1.0` (`versionCode 5`) — Personal testing build.
 
 <div align="center">
 

@@ -158,6 +158,7 @@ import kotlin.math.*
             Hint("Finish tasks due that day, reach your focus goal and stay within your screen budget. Five blocked attempts use up the adherence points. Seven active days earn full consistency. Missing tasks, usage or active limits are omitted and the other weights rescaled. This is a personal guide, not a scientific measure.")
             TextButton({open("habits")}) {Text("View daily habits")}
         } }
+        item { Achievements(vm) }
         item { OutlinedButton({saved.launch("ProBoo-$from-$to.csv")},Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=rows.isNotEmpty()) {
             Text("Export app usage as CSV")
         } }

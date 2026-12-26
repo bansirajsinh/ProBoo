@@ -54,6 +54,7 @@ class LimitService : AccessibilityService() {
     private val tip get() = windows.top
     private val interrupted get() = windows.interrupted
     private var started = false
+    private var recovering = false
     private var alarm: Job? = null
     private var actor: Job? = null
     private var foreground: String? = null
@@ -137,22 +138,31 @@ class LimitService : AccessibilityService() {
         actor = scope.launch {
             for (signal in signals) try {
                 step(signal)
-                if (started) bound.value = true
+                if (started && recovering) {
+                    recovering = false
+                    issue.value = null
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                bound.value = false
-                issue.value = "Monitoring paused. Check free space and reconnect Accessibility."
+                // A failed Room operation is not an Android service disconnection.
+                val retry = !recovering && current(signal)
+                recovering = true
+                issue.value = "Limit check failed. Check free space, then reopen the selected app."
                 bubble.dismiss()
-                windows.enter(null)
                 foreground = null
                 restored = false
                 visit = null
                 rule = null
                 alarm?.cancel()
                 runCatching { report(null) }
-                Toast.makeText(this@LimitService, "ProBoo paused. Check storage and reconnect in Accessibility.",
-                    Toast.LENGTH_LONG).show()
+                if (retry) scope.launch {
+                    delay(1200)
+                    if (recovering && current(signal)) reconsider()
+                } else if (current(signal)) {
+                    windows.enter(null)
+                    Toast.makeText(this@LimitService, issue.value, Toast.LENGTH_LONG).show()
+                }
             }
         }
         scope.launch {
@@ -245,11 +255,12 @@ class LimitService : AccessibilityService() {
             return
         }
         systemShade = false
+        if (pkg == launcher && bubble.blocked && unlocked()) bubble.onHome()
         if (pkg != tip && (pkg != launcher || !bubble.blocked)) bubble.dismiss()
         justClosed = null
         if (windows.enter(pkg)) {
             signals.trySend(Signal(pkg, windows.serial))
-            if (pkg == launcher) recoverSwitch() else reconcile?.cancel()
+            if (pkg == launcher || pkg == packageName) recoverSwitch() else reconcile?.cancel()
         }
     }
 
@@ -471,6 +482,7 @@ class LimitService : AccessibilityService() {
         if (!started) return
         started = false
         bound.value = false
+        issue.value = null
         unregisterReceiver(system)
         application.unregisterActivityLifecycleCallbacks(ownActivities)
         reconcile?.cancel()

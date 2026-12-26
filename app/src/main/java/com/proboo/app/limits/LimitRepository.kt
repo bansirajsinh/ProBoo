@@ -155,7 +155,8 @@ class LimitRepository @Inject constructor(
     private fun safeName(pkg: String) = listOf(
         "permissioncontroller", "packageinstaller", "systemui", ".settings", ".dialer",
         ".emergency", ".telecom", ".phone", ".incallui", ".contacts", ".sos", ".launcher",
-        ".keyguard", ".securitycenter", "setupwizard", ".inputmethod"
+        ".keyguard", ".securitycenter", ".safetyhub", ".safetycenter", ".personalsafety",
+        ".cellbroadcast", ".emergencyinfo", "setupwizard", ".inputmethod"
     ).none { pkg.contains(it, ignoreCase = true) }
 
     private fun launcherApps() = resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))

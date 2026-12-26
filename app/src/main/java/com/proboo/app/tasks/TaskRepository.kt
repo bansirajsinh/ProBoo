@@ -330,66 +330,74 @@ class TaskRepository @Inject constructor(
             if (!validTrigger(a.time, a.delivered, a.beforeDelivered, a.snooze, time, before, now)) return@locked
             if (!enabled(RING_CHANNEL) || !exact()) {
                 dao.save(a.copy(problem = "Missed · check notification and alarm access"))
-                return@locked
-            }
-            dao.save(if (before) a.copy(beforeDelivered = true, problem = null)
-                else a.copy(delivered = true, problem = null))
-            val ring = Ring(p.item, a, time, before)
-            ringing.update { queue ->
-                // An unsilenced advance alert becomes the on-time alarm in place.
-                if (queue.any { it.item.id == id }) queue.map { if (it.item.id == id) ring else it }
-                else queue + ring
+            } else {
+                dao.save(if (before) a.copy(beforeDelivered = true, problem = null)
+                    else a.copy(delivered = true, problem = null))
+                val ring = Ring(p.item, a, time, before)
+                ringing.update { queue ->
+                    // An unsilenced advance alert becomes the on-time alarm in place.
+                    if (queue.any { it.item.id == id }) queue.map { if (it.item.id == id) ring else it }
+                    else queue + ring
+                }
             }
         }
         // The alarm can also deliver a matching reminder if Android defers its broadcast in Doze.
         // The mutex and separate receipts keep the independent receiver idempotent.
         p.reminder?.let { r ->
-            if (!validTrigger(r.time, r.delivered, r.beforeDelivered, null, time, before, now)) return@locked
+            val early = r.phaseAt(time, now) ?: return@locked
+            if (!sound && early != before) return@locked
             if (!enabled(NOTES)) {
                 dao.save(r.copy(problem = "Missed · allow reminder notifications"))
                 return@locked
             }
             // When the reminder and alarm share a timestamp the urgent alarm notification
             // already provides completion controls. A second heads-up could obscure them.
-            if (sound || ringing.value.any { it.item.id == id && it.at == time }) {
+            if (ringing.value.any { it.item.id == id && it.at == time }) {
                 notices.cancel("task-$id", 101)
-                dao.save(if (before) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
+                dao.save(if (early) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
                 return@locked
             }
             val noun = if (p.item.habitKey == null) "Task" else "Habit"
             val notification = Notification.Builder(context, NOTES)
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(p.item.title)
-                .setContentText(if (before) "$noun in 5 minutes" else "$noun reminder · Now")
+                .setContentText(if (early) "$noun in 5 minutes" else "$noun reminder · Now")
                 .setContentIntent(context.taskLink(p.item.habitKey != null))
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .addAction(Notification.Action.Builder(null, "Complete", context.command(COMPLETE, id, time)).build())
                 .build()
             notices.notify("task-$id", 101, notification)
-            dao.save(if (before) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
+            dao.save(if (early) r.copy(beforeDelivered = true) else r.copy(delivered = true, problem = null))
         }
         Unit
     }
 
     internal suspend fun remind(id: Long, time: Long, before: Boolean) {
-        // Give a coincident alarm first opportunity to post its full-screen notification.
-        // The separate reminder still works when exact alarm delivery is unavailable.
-        val alarm = dao.find(id)?.alarm
-        if (alarm != null && (if (before) alarm.time - LEAD else alarm.trigger()) == time) delay(1200L)
         trigger(id, time, sound = false, before = before)
     }
 
     internal suspend fun silence(id: Long, minutes: Int = 0, note: String? = null, at: Long? = null) = locked {
         val ring = ringing.value.find { it.item.id == id && (at == null || it.at == at) } ?: return@locked
+        snoozeFailure.value = null
+        if (!ring.before && (minutes == 5 || minutes == 10)) {
+            val p = dao.find(id)
+            val a = p?.alarm
+            if (p != null && a != null) {
+                val snooze = System.currentTimeMillis() + minutes * 60000L
+                val problem = arm(p.item, snooze, true, false)
+                if (problem != null) {
+                    snoozeFailure.value = id to "Snooze failed. $problem"
+                    return@locked
+                }
+                try {
+                    dao.save(a.copy(snooze = snooze, delivered = false, problem = null))
+                } catch (e: Exception) {
+                    manager.cancel(context.command(RING, id, snooze))
+                    throw e
+                }
+            }
+        }
         ringing.update { q -> q.filterNot { it.item.id == id } }
-        if (ring.before) return@locked // Preserve the independent main alarm.
-        val p = dao.find(id) ?: return@locked
-        val a = p.alarm ?: return@locked
-        if (minutes == 5 || minutes == 10) {
-            val snooze = System.currentTimeMillis() + minutes * 60000L
-            val updated = a.copy(snooze = snooze, delivered = false, problem = null)
-            dao.save(updated)
-            schedule(p.copy(alarm = updated))
-        } else if (note != null) dao.save(a.copy(problem = note))
+        if (note != null) dao.find(id)?.alarm?.let { dao.save(it.copy(problem = note)) }
     }
 }
 

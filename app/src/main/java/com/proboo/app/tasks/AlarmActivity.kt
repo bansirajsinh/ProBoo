@@ -99,12 +99,13 @@ private fun AlarmView(repo: TaskRepository, ring: Ring, count: Int) {
         var clock by remember { mutableStateOf(LocalTime.now().format(formatter)) }
         var locked by remember { mutableStateOf(true) }
         var warning by remember { mutableStateOf<String?>(null) }
+        val snoozeFailure by repo.snoozeFailure.collectAsStateWithLifecycle()
         var busy by remember { mutableStateOf(false) }
         val steps by remember(id) {
             repo.checklist(id).catch { warning = "Checklist unavailable. Try again in Tasks." }
         }.collectAsStateWithLifecycle(emptyList())
         LaunchedEffect(owner, formatter) {
-            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
                     while (true) {
                         clock = LocalTime.now().format(formatter)
@@ -202,6 +203,7 @@ private fun AlarmView(repo: TaskRepository, ring: Ring, count: Int) {
                         else "Silence leaves this unfinished. Rings up to ${ring.alarm.maxMinutes} min.",
                         textAlign = TextAlign.Center, color = cs.onSurfaceVariant, style = styles.bodyMedium)
                     warning?.let { Text(it, color = cs.error) }
+                    snoozeFailure?.takeIf { it.first == id }?.let { Text(it.second, color = cs.error) }
                 }
                 Column(Modifier.fillMaxWidth().heightIn(max = 200.dp)
                     .verticalScroll(rememberScrollState()).padding(vertical = 10.dp),

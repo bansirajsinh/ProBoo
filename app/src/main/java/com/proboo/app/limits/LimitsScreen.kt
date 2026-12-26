@@ -55,6 +55,10 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
     val usage by repo.usage.collectAsStateWithLifecycle(emptyList())
     val usageAccess by repo.hasUsageAccess.collectAsStateWithLifecycle()
     val issue by LimitService.issue.collectAsStateWithLifecycle()
+    val connection = rememberLimitAccess(active)
+    val context = LocalContext.current
+    var tryApp by remember { mutableStateOf<InstalledApp?>(null) }
+    var needsSetup by rememberSaveable { mutableStateOf(false) }
     var startEnabled by rememberSaveable { mutableStateOf(false) }
     val byPackage = remember(limits) { limits.associateBy { it.pkg } }
     val daily = remember(usage) { usage.associateBy { it.pkg } }
@@ -119,13 +123,13 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(when {
-                            !active -> "Enforcement is off"
+                            !active -> connection.title
                             count == 0 -> "Connected  ·  No daily limits"
                             else -> "Connected  ·  $count enabled"
                         },
                             style = type.titleMedium, fontWeight = FontWeight.Bold)
                         Text(when {
-                            !active -> "Tap to enable ProBoo in Accessibility. Saved rules need this service."
+                            !active -> connection.guide
                             !usageAccess -> "Tap to allow Usage access for reports and missed app switches."
                             else -> "Usage access on  ·  Tap to manage access"
                         },
@@ -134,13 +138,22 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                     Icon(Icons.Rounded.ChevronRight, null)
                 }
             }
-            if (active) {
-                issue?.let { Text(it, color = colors.error, style = type.bodySmall) }
+            issue?.let { Text(it, color = colors.error, style = type.bodySmall) }
+            if (!active) {
+                Button(permissions, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Set up app limits")
+                }
+            } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (nudges > 0) "$nudges with a nudge only. Set a limit for automatic Home."
                         else "Tap an app to set a limit. Banners use Accessibility.",
                         Modifier.weight(1f), style = type.bodySmall, color = colors.onSurfaceVariant)
                     TextButton({ LimitService.testAlert() }) { Text("Test alert") }
+                }
+                var chime by remember { mutableStateOf(ToneSettings.limitSound(context)) }
+                Toggle("Sound when a limit is reached", chime) {
+                    chime = it
+                    ToneSettings.limitSound(context, it)
                 }
             }
         }
@@ -229,6 +242,9 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                             OutlinedButton({ startEnabled = true; selection = app.pkg }) { Text("Set limit") }
                         }
                     }
+                    if (active && (rule.enabled || rule.nudgeOnly() || rule.focusBlock)) {
+                        OutlinedButton({ tryApp = app }) { Text("Check this rule") }
+                    }
                     if (rule.enabled && rule.timed()) {
                         val share=if(rule.counts())summary.opens.toFloat()/rule.openings
                             else summary.used.toFloat()/(rule.daily*60000)
@@ -245,13 +261,40 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                 style = type.bodySmall, color = colors.onSurfaceVariant)
         }
     }
+    tryApp?.let { target ->
+        val rule = byPackage[target.pkg] ?: AppLimit(target.pkg)
+        AlertDialog(onDismissRequest = { tryApp = null }, title = { Text("Open ${target.label}?") },
+            text = { Text(when {
+                rule.nudgeOnly() -> "Expect a short reminder. A nudge leaves the app open."
+                !rule.enabled || rule.mode == Mode.FOCUS -> "This rule only blocks during an active focus session."
+                !rule.restrictedDay(now) -> "This rule is off today. Edit the active days to change it."
+                rule.mode == Mode.SCHEDULE -> "During blocked hours, ProBoo will return you to Home."
+                else -> "This uses a real visit. Expect a banner and a return to Home when your allowance runs out. If you see neither, check Accessibility and Usage access."
+            }) },
+            confirmButton = { Button({
+                tryApp = null
+                runCatching {
+                    val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(target.pkg))
+                    context.startActivity(launch)
+                }.onFailure { android.widget.Toast.makeText(context, "Open the app from your launcher.", android.widget.Toast.LENGTH_LONG).show() }
+            }) { Text("Open app") } },
+            dismissButton = { TextButton({ tryApp = null }) { Text("Cancel") } })
+    }
     val selected = apps.firstOrNull { it.pkg == selection }
     if (selected != null) {
         val saved = byPackage[selected.pkg] ?: AppLimit(selected.pkg)
-        LimitEditor(repo, selected, if (startEnabled) saved.copy(enabled = true) else saved, active) {
+        LimitEditor(repo, selected, if (startEnabled) saved.copy(enabled = true) else saved, active,
+            savedRule = { needsSetup = !active && (it.enabled || it.focusBlock || it.nudgeOnly()) }) {
             selection = null
         }
     }
+    if (needsSetup && !active) AlertDialog(
+        onDismissRequest = { needsSetup = false },
+        title = { Text("Rule saved · setup needed") },
+        text = { Text(connection.guide) },
+        confirmButton = { Button({ needsSetup = false; permissions() }) { Text("Set up app limits") } },
+        dismissButton = { TextButton({ needsSetup = false }) { Text("Later") } }
+    )
 }
 
 @Composable private fun AppLimit.status(stats: Totals, now: ZonedDateTime): String {
@@ -280,7 +323,7 @@ private fun AppBadge(repo: LimitRepository, app: InstalledApp) {
 
 @Composable
 private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLimit, active: Boolean,
-    close: () -> Unit) {
+    savedRule: (AppLimit) -> Unit, close: () -> Unit) {
     var r by rememberSaveable(app.pkg) { mutableStateOf(initial) }
     var custom by rememberSaveable(app.pkg) { mutableStateOf(initial.category !in categories) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -408,7 +451,7 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                     saving = true
                     scope.launch {
                         try {
-                            repo.save(r.copy(
+                            val updated = r.copy(
                                 category = if (essential) "Essential" else r.category.trim(),
                                 enabled = enabled,
                                 focusBlock = !essential && (r.focusBlock || (enabled && r.mode == Mode.FOCUS)),
@@ -418,7 +461,9 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                                 daily = r.daily.takeIf { it in 1..1440 } ?: initial.daily,
                                 cooldown = r.cooldown.takeIf { it in 0..1440 } ?: initial.cooldown,
                                 warning = r.warning.takeIf { it in 0..3600 } ?: initial.warning
-                            ))
+                            )
+                            repo.save(updated)
+                            savedRule(updated)
                             close()
                         } catch (e: CancellationException) {
                             throw e

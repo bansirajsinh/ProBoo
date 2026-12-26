@@ -96,7 +96,10 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
                     .clickable { open("access") }.padding(14.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Symbol(Icons.Rounded.Shield)
-                    Column(Modifier.weight(1f)) { Text("Blocking is inactive",style=fonts.titleSmall); Hint("Set up Accessibility") }
+                    Column(Modifier.weight(1f)) {
+                        Text(com.proboo.app.limits.rememberLimitAccess(active).title,style=fonts.titleSmall)
+                        Hint("Set up app limits")
+                    }
                     Icon(Icons.Rounded.ChevronRight,null)
                 }
             }

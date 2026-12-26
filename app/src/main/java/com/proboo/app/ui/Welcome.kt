@@ -149,6 +149,6 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
         item { SoundSettings(vm) }
         item { Panel { MotivationSettings(vm) {open("access")} } }
         item { Goals(p,"Save goals") { vm.save(it,"Goals updated") } }
-        item { Hint("ProBoo  /  2.0.0     ·     Own your time. Design your day.") }
+        item { Hint("ProBoo  /  2.1.0     ·     Own your time. Design your day.") }
     }
 }

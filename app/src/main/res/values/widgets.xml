@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_title">ProBoo shortcuts</string>
+    <string name="widget_focus">Focus</string>
+    <string name="widget_planner">Planner</string>
+    <string name="widget_task">Tasks</string>
+    <string name="tile_label">ProBoo Focus</string>
+</resources>

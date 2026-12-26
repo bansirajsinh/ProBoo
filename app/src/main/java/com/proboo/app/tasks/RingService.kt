@@ -158,9 +158,14 @@ class RingService : Service() {
         try {
             notices.notify(alertId, notification.build())
         } catch (_: RuntimeException) {
-            releaseSound()
-            scope.launch { repo.silence(id, note = "Playback blocked by Android", at = p.at) }
-            return
+            // Special access may change while the alert is being composed.
+            try {
+                notices.notify(alertId, notification.build().apply { fullScreenIntent = null })
+            } catch (_: RuntimeException) {
+                releaseSound()
+                scope.launch { repo.silence(id, note = "Playback blocked by Android", at = p.at) }
+                return
+            }
         }
         active = p
         timeout = scope.launch {

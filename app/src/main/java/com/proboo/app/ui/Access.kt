@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.proboo.app.limits.rememberLimitAccess
 
 private const val disclosure = "ProBoo uses Android Accessibility to receive app package names and window change times. It times visits, pauses selected-app focus, shows reminders over apps you mark as distracting and returns Home when your limits apply. Optional Usage access helps verify missed switches. Sessions and blocked attempts stay on this phone. ProBoo never reads messages, typed text, screen content or screenshots. Nothing is shared. Turn it off at any time in Accessibility settings."
 
@@ -75,6 +76,7 @@ private fun PermissionRow(icon:ImageVector,title:String,why:String,on:Boolean,re
 @Composable
 fun PermissionCentre(vm:MainModel,active:Boolean) {
     val context=LocalContext.current
+    val connection = rememberLimitAccess(active)
     val a by vm.access.collectAsStateWithLifecycle()
     var consent by rememberSaveable { mutableStateOf(false) }
     val uri=Uri.parse("package:${context.packageName}")
@@ -92,7 +94,8 @@ fun PermissionCentre(vm:MainModel,active:Boolean) {
     LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item { Hint("Choose only the features you want. You can change any access later in Android Settings.") }
         item { PermissionRow(Icons.Rounded.LockClock,"App limits",
-            "Find ProBoo app limits in Android Accessibility. This service enforces rules and times selected-app focus.",active) { consent=true } }
+            if(active) "Connected. This service enforces rules and times selected-app focus."
+            else "${connection.title}. ${connection.guide}",active) { consent=true } }
         item { PermissionRow(Icons.Rounded.QueryStats,"Usage access",
             "Allow usage access for screen-time reports and to help verify app switches that Android Accessibility may miss.",a.usage) {
             launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,uri),Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))

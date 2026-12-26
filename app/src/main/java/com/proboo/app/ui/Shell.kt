@@ -168,6 +168,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                 composable("profile") {
                     androidx.compose.foundation.lazy.LazyColumn(contentPadding=gutter) {
                         item { ProfileEditor(profile,vm) }
+                        item { Achievements(vm) }
                         item { TextButton({open("settings")}) { Text("Settings and goals") } }
                     }
                 }
