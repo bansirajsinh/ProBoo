@@ -6,7 +6,7 @@ import org.junit.Test
 
 class LimitRulesTest {
     private val start = ZonedDateTime.parse("2026-01-19T12:00:00+05:30[Asia/Kolkata]")
-    private val app = AppLimit("com.instagram.android", enabled = true)
+    private val app = AppLimit("com.instagram.android", enabled = true, continuous = false)
     private fun row(r: AppLimit = app, sum: Totals = Totals(), bonus: Boolean = false) =
         AppSession(pkg = r.pkg, bucket = r.bucket(start), started = start.ms(),
             elapsedStart = 100L, boot = 1, budget = r.allowance(sum, bonus), bonus = bonus)
@@ -23,6 +23,80 @@ class LimitRulesTest {
         }
         assertEquals("All 8 openings used", app.quota(totals))
         assertEquals(16 * 60_000L, totals.used)
+    }
+
+    private val video = AppLimit("com.google.android.youtube", enabled = true,
+        openings = 5, minutes = 5, daily = 25)
+
+    @Test fun fiveOpeningsOneUninterruptedVideoAndNoSixthOpening() {
+        var session = row(video)
+        assertEquals(1_500_000L, session.budget)
+        val alerts = mutableListOf<Int>()
+        for (second in 0..1500) {
+            val elapsed = session.elapsedStart + 1000L * second
+            val p = session.progress(video, elapsed)
+            assertEquals(1_500_000L - second * 1000L, p.remaining)
+            if (p.crossed) {
+                alerts.add(second)
+                session = session.copy(duration = p.spent, chargedOpenings = p.charged)
+                assertFalse(session.progress(video, elapsed).crossed)
+            }
+            assertEquals(minOf(5, second / 300 + 1), p.charged)
+            assertEquals(if (second == 1500) 0L else 300_000L - second % 300 * 1000L, p.nextBoundary)
+        }
+        assertEquals(listOf(300, 600, 900, 1200), alerts)
+        val final = session.finished(video, start.ms(), session.elapsedStart + 1_500_000)
+        val totals = Totals(opens = final.chargedOpenings, used = final.duration)
+        assertEquals("All 5 openings used", video.quota(totals))
+        assertEquals(0L, video.allowance(totals, false))
+    }
+
+    @Test fun delayedCallbacksKeepOriginalCutoffEvenWithoutAWindowEvent() {
+        val v = row(video)
+        val late = v.progress(video, v.elapsedStart + 923_000)
+        assertEquals(4, late.charged)
+        assertEquals(277_000L, late.nextBoundary)
+        assertEquals(577_000L, late.remaining)
+        val oneHour = v.progress(video, v.elapsedStart + 3_600_000)
+        assertEquals(5, oneHour.charged)
+        assertEquals(0L, oneHour.remaining)
+        assertFalse(oneHour.crossed)
+        assertEquals(5, v.finished(video, 0, v.elapsedStart + 3_600_000).chargedOpenings)
+    }
+
+    @Test fun shortVisitsConsumeAnOpeningAndReentryNeverResetsTheBudget() {
+        val v = row(video)
+        val early = v.finished(video, 0, v.elapsedStart + 120_000)
+        assertEquals(1, early.chargedOpenings)
+        assertEquals(1, v.finished(video, 0, v.elapsedStart + 300_000).chargedOpenings)
+        assertEquals(2, v.finished(video, 0, v.elapsedStart + 300_001).chargedOpenings)
+        val next = row(video, Totals(opens = 1, used = early.duration))
+        assertEquals(1_200_000L, next.budget)
+        assertEquals(4, next.progress(video, next.elapsedStart + next.budget).charged)
+    }
+
+    @Test fun tighterDailyQuotaStopsInsideAnOpeningAndSessionIgnoresDaily() {
+        val short = video.copy(daily = 12)
+        val v = row(short)
+        val p = v.progress(short, v.elapsedStart + 600_000)
+        assertEquals(120_000L, p.nextBoundary)
+        assertEquals(120_000L, p.remaining)
+        assertEquals(3, v.finished(short, 0, v.elapsedStart + 720_000).chargedOpenings)
+        assertEquals(1_500_000L, row(short.copy(mode = Mode.SESSION)).budget)
+        assertEquals(1_500_000L, row(video.copy(daily = 40)).budget)
+    }
+
+    @Test fun strictCooldownOneAtATimeAndPassNeverRoll() {
+        for (r in listOf(video.copy(strict = true), video.copy(cooldown = 1),
+            video.copy(mode = Mode.STRICT), video.copy(continuous = false))) {
+            assertEquals(300_000L, row(r).budget)
+            assertEquals(1, row(r).progress(r, 600_100).charged)
+        }
+        val pass = row(video, bonus = true)
+        assertEquals(1, pass.progress(video, 600_100).charged)
+        assertEquals(300_000L, pass.budget)
+        val daily = video.copy(mode = Mode.DURATION)
+        assertFalse(row(daily).progress(daily, 600_100).crossed)
     }
 
     @Test fun visitTimeoutAndShortLeaveUseMonotonicTime() {

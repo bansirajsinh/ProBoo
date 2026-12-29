@@ -156,7 +156,7 @@ private fun visibleTasks(
 
 @Composable
 fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
-    focus: (Long, String) -> Unit, permissions: () -> Unit) {
+    focus: (Long, String) -> Unit, permissions: () -> Unit, library: (() -> Unit)? = null) {
     val model: TaskDraftModel = viewModel()
     val list = taskPlans(repo)
     val scope = rememberCoroutineScope()
@@ -207,6 +207,9 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${rows.count { it.item.completed != null }} of ${rows.size} done",
                             Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        if (library != null) IconButton(library) {
+                            Icon(Icons.Outlined.AutoStories, "Routine library")
+                        }
                         IconButton({ search = !search; if (!search) query = "" }) {
                             Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search,
                                 if (search) "Close search" else "Search tasks")
@@ -319,19 +322,27 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
         TaskEditor(draft, model, permissions) {
             if (!model.busy) {
                 model.busy = true
-                scope.launch {
+                // The repository writes on IO. All post-save changes to the
+                // editor and list must run on Android's UI thread.
+                scope.launch(Dispatchers.Main.immediate) {
                     try {
                         val result = repo.save(draft)
                         model.open(null)
-                        if (result.item.due.local().toLocalDate() != filterDay || rows.none { it.item.id == result.item.id }) {
+                        // The observed list can still contain the pre-save rows.
+                        val matchesView = visibleTasks(listOf(result), view, today, filterDay,
+                            query, facet, sort, now).isNotEmpty()
+                        if (!matchesView) {
                             view = if (result.item.archived) "Archived" else "Calendar"
                             calendar = result.item.due.local().toLocalDate().toEpochDay()
                             query = ""
                             if (sort == "Manual") sort = "Due date"
                         }
-                        scope.launch { state.scrollToItem(0) }
+                        // Defer positioning until Compose measures the updated list.
+                        if (!matchesView || draft.item.id == 0L) state.requestScrollToItem(0)
                         val problem = result.alarm?.problem ?: result.reminder?.problem
-                        if (problem != null) scope.launch { snack.showSnackbar(problem) }
+                        if (problem != null) launch { snack.showSnackbar(problem) }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         model.warning = if (e.message?.startsWith("Task changed") == true) e.message
                             else "Could not save your task. Check storage and try again."

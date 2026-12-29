@@ -44,6 +44,7 @@ private val tabs = listOf(
     Tab("tasks","Tasks",Icons.Rounded.CheckCircleOutline),
     Tab("analytics","Analytics",Icons.Rounded.BarChart)
 )
+private val tabRoutes = tabs.map { it.id }
 
 @Composable
 fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Unit) {
@@ -77,16 +78,24 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
             "wallet" -> { wallet = true; "focus" }
             else -> target
         }
-        if (screen != route) nav.navigate(screen) {
-            if (tabs.any { it.id == screen }) {
+        val isTab = screen in tabRoutes
+        if (isTab) {
+            // A shortcut can switch tabs while a detail screen is open. Save
+            // only the tab itself so returning to Tasks cannot reopen Habits.
+            while (nav.currentDestination?.route !in tabRoutes && nav.previousBackStackEntry != null) {
+                if (!nav.popBackStack()) break
+            }
+        }
+        if (screen != nav.currentDestination?.route) nav.navigate(screen) {
+            if (isTab) {
                 popUpTo("home") { saveState=true }
-                restoreState=true
+                restoreState = screen != "home"
             }
             launchSingleTop=true
         }
     }
     LaunchedEffect(destination) {
-        if (destination in tabs.map { it.id } + listOf("wallet","habits","calendar","access")) open(destination!!)
+        if (destination in tabRoutes + listOf("wallet","habits","calendar","access","library","task-library")) open(destination!!)
         consumed()
     }
     val large = LocalDensity.current.fontScale > 1.24f
@@ -116,6 +125,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                         "calendar" -> "Daily planner"
                         "privacy" -> "Privacy"
                         "habits" -> "Habits"
+                        "library", "task-library" -> "Routine library"
                         "access" -> "Permission centre"
                         else -> tab?.title.orEmpty()
                     },style=fonts.headlineMedium, maxLines=2, overflow=TextOverflow.Ellipsis)
@@ -150,10 +160,13 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                 enterTransition={fadeIn(tween(180))+slideInHorizontally(tween(200)) { it/18 }},
                 exitTransition={fadeOut(tween(150))}) {
                 composable("home") { Home(vm,profile,active,open) }
-                composable("limits") { LimitsScreen(vm.limits,active) {open("access")} }
+                composable("limits") {
+                    val focusing by vm.focus.blocking.collectAsStateWithLifecycle(false)
+                    LimitsScreen(vm.limits, active, focusing) { open("access") }
+                }
                 composable("tasks") { TasksScreen(vm.tasks,add,{add=false},{id,title ->
                     taskId=id; taskTitle=title; open("focus")
-                }) { open("access") } }
+                }, { open("access") }, { open("task-library") }) }
                 composable("focus") {
                     FocusScreen(vm.focus,vm.limits,active,{open("access")},taskId?.let { it to taskTitle }, wallet) {
                         taskId=null; wallet=false
@@ -164,6 +177,8 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                 composable("access") { PermissionCentre(vm,active) }
                 composable("privacy") { Privacy(vm) }
                 composable("habits") { HabitScreen(vm,open) }
+                composable("library") { RoutineLibrary(vm, false, open) }
+                composable("task-library") { RoutineLibrary(vm, true, open) }
                 composable("calendar") { Planner(vm,open) }
                 composable("profile") {
                     androidx.compose.foundation.lazy.LazyColumn(contentPadding=gutter) {

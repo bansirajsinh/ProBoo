@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 private const val TOTALS = """
     SELECT pkg,bucket,
-        SUM(CASE WHEN bonus=0 THEN 1 ELSE 0 END) AS opens,
+        SUM(CASE WHEN bonus=0 THEN chargedOpenings ELSE 0 END) AS opens,
         SUM(CASE WHEN bonus=0 THEN duration ELSE 0 END) AS used,
         MAX(locked) AS locked, COALESCE(MAX(ended),0) AS `last`
     FROM app_sessions
@@ -57,6 +57,17 @@ interface LimitDao {
 }
 
 data class InstalledApp(val pkg: String, val label: String)
+
+// A launcher app can ship an optional keyboard. Only enabled input methods can
+// actually be selected. If Android won't report them, protect every known IME.
+internal fun protectedInputPackages(
+    selected: String?,
+    enabled: Set<String>?,
+    installed: () -> Set<String>
+): Set<String> = buildSet {
+    selected?.takeIf(String::isNotBlank)?.let { add(it) }
+    addAll(if (enabled.isNullOrEmpty()) installed() else enabled)
+}
 
 @Singleton
 class LimitRepository @Inject constructor(
@@ -89,8 +100,7 @@ class LimitRepository @Inject constructor(
     val passEligible: Flow<Set<String>> = combine(rules, totals, clock, apps) { rs, all, now, installed ->
         val packages = installed.map { it.pkg }.toSet()
         rs.filter { r ->
-            r.pkg in packages && r.enabled && r.category != "Essential" && r.timed() &&
-                r.bonusAllowed() && r.restrictedDay(now) && !r.outside(now) &&
+            r.pkg in packages && r.category != "Essential" && r.meters(now) && r.bonusAllowed() &&
                 all.any { it.pkg == r.pkg && it.bucket == r.bucket(now) &&
                     r.quota(it) != null && r.cooldownLeft(it, now.ms()) == 0L }
         }.map { it.pkg }.toSet()
@@ -101,7 +111,10 @@ class LimitRepository @Inject constructor(
             rule.daily in 1..1440 && rule.cooldown in 0..1440 && rule.warning in 0..3600 &&
             rule.start in 0..1439 && rule.end in 0..1439 && rule.reset in 0..1439 &&
             rule.weekdays in 1..127)
-        dao.save(if (rule.category == "Essential") rule.copy(enabled = false, focusBlock = false) else rule)
+        dao.save(if (rule.category.trim().equals("Essential", ignoreCase = true))
+            rule.copy(category = "Essential", enabled = false, focusBlock = false) else rule)
+        LimitMilestone.clear(context, rule.pkg)
+        LimitService.lastCheck.value = null
     }
 
     suspend fun categorize(pkg: String, category: String) = db.withTransaction {
@@ -135,7 +148,6 @@ class LimitRepository @Inject constructor(
         runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }
             .getOrNull()?.let { add(it) }
         addAll(keyboards())
-        keyboard()?.let { add(it) }
     }
 
     private fun keyboard() = runCatching {
@@ -144,12 +156,18 @@ class LimitRepository @Inject constructor(
     }.getOrNull()
 
     @Suppress("DEPRECATION")
-    internal fun keyboards(): Set<String> = buildSet {
-        keyboard()?.let { add(it) }
-        runCatching { context.getSystemService(InputMethodManager::class.java)?.inputMethodList }
-            .getOrNull()?.mapTo(this) { it.packageName }
-        runCatching { pm.queryIntentServices(Intent("android.view.InputMethod"), 0) }
-            .getOrNull()?.mapTo(this) { it.serviceInfo.packageName }
+    internal fun keyboards(): Set<String> {
+        val manager = context.getSystemService(InputMethodManager::class.java)
+        val enabled = runCatching {
+            manager?.enabledInputMethodList?.mapTo(mutableSetOf()) { it.packageName }
+        }.getOrNull()
+        return protectedInputPackages(keyboard(), enabled) {
+            buildSet {
+                runCatching { manager?.inputMethodList }.getOrNull()?.mapTo(this) { it.packageName }
+                runCatching { pm.queryIntentServices(Intent("android.view.InputMethod"), 0) }
+                    .getOrNull()?.mapTo(this) { it.serviceInfo.packageName }
+            }
+        }
     }
 
     private fun safeName(pkg: String) = listOf(
@@ -189,18 +207,24 @@ class LimitRepository @Inject constructor(
     }
 
     @Suppress("DEPRECATION")
-    internal suspend fun evidence(previous: String?, since: Long, allowReturn: Boolean) =
+    internal suspend fun evidence(previous: String?, since: Long, allowReturn: Boolean,
+        recoveringVisit: Boolean = false) =
         withContext(Dispatchers.IO) {
             runCatching {
                 if (!context.usageGranted()) return@runCatching null
                 val now = System.currentTimeMillis()
-                val start = maxOf(now - 65_000L, since)
+                val start = maxOf(now - (if (recoveringVisit) 86_400_000L else 65_000L), since)
                 if (start >= now) return@runCatching null
                 val stream = context.getSystemService(UsageStatsManager::class.java)
                     ?.queryEvents(start, now) ?: return@runCatching null
                 val latest = ForegroundEvidence(previous, since, allowReturn)
                 val event = UsageEvents.Event()
                 while (stream.hasNextEvent() && stream.getNextEvent(event)) {
+                    if (event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
+                        event.eventType == UsageEvents.Event.KEYGUARD_SHOWN) {
+                        latest.locked(event.timeStamp)
+                        continue
+                    }
                     val pkg = event.packageName ?: continue
                     when (event.eventType) {
                         UsageEvents.Event.ACTIVITY_RESUMED -> latest.resumed(pkg, event.timeStamp)

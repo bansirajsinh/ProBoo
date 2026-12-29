@@ -30,7 +30,10 @@ import com.proboo.app.MainActivity
 import com.proboo.app.ui.MainModel
 import com.proboo.app.ui.Panel
 import com.proboo.app.ui.ProTheme
-import com.proboo.app.ui.aurora
+import com.proboo.app.ui.AlertGlass
+import com.proboo.app.ui.AlertBadge
+import com.proboo.app.ui.SwipeComplete
+import com.proboo.app.ui.alertPill
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -148,15 +151,12 @@ private fun AlarmReview(
     val mayFinish = unlocked || (!workProof && session.taskId == null)
     val isBreak = session.kind == "Break"
     val guard = remember(context) { context.getSystemService(KeyguardManager::class.java) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().aurora().safeDrawingPadding().imePadding(),
-            contentAlignment = Alignment.Center) {
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-                    Icon(Icons.Rounded.AlarmOn, null, tint = MaterialTheme.colorScheme.primary)
-                    Text("ProBoo  ·  Timer", style = MaterialTheme.typography.titleMedium)
-                }
+    key(session.id) {
+        AlertGlass {
+            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                AlertBadge(Icons.Rounded.AlarmOn, "ProBoo  ·  Timer")
                 Text(if (isBreak) "Break complete" else "Focus complete",
                     style = MaterialTheme.typography.headlineLarge)
                 Text("${session.elapsed / FocusMath.MIN} min", style = MaterialTheme.typography.displayMedium,
@@ -179,7 +179,9 @@ private fun AlarmReview(
                 }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 if (mayFinish) {
-                    Button(onClick = {
+                    SwipeComplete(if (workProof) "Swipe to confirm" else "Swipe to complete",
+                        if (workProof) "Confirm outcome" else "Mark complete",
+                        enabled = !saving && (!workProof || result.isNotBlank())) {
                         if (!saving) {
                             saving = true
                             scope.launch {
@@ -198,20 +200,17 @@ private fun AlarmReview(
                                 }
                             }
                         }
-                    }, enabled = !saving && (!workProof || result.isNotBlank()),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-                        Text(if (workProof) "Confirm outcome" else "Mark complete")
                     }
                 }
                 if (!unlocked && unlock != null) {
-                    OutlinedButton(onClick = unlock, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                    TextButton(onClick = unlock, modifier = Modifier.fillMaxWidth().alertPill().heightIn(min = 50.dp)) {
                         Text("Unlock to review")
                     }
                 } else if (unlocked) {
-                    OutlinedButton(onClick = {
+                    TextButton(onClick = {
                         if (runCatching { context.openFocus() }.isSuccess) dismiss()
                         else error = "Open ProBoo from your app drawer to review this session."
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("Open Focus") }
+                    }, modifier = Modifier.fillMaxWidth().alertPill().heightIn(min = 50.dp)) { Text("Open Focus") }
                 }
                 TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Silence and review later")

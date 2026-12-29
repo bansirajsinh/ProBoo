@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proboo.app.limits.rememberLimitAccess
+import com.proboo.app.limits.hasXiaomiControls
+import com.proboo.app.limits.openAutostart
 
 private const val disclosure = "ProBoo uses Android Accessibility to receive app package names and window change times. It times visits, pauses selected-app focus, shows reminders over apps you mark as distracting and returns Home when your limits apply. Optional Usage access helps verify missed switches. Sessions and blocked attempts stay on this phone. ProBoo never reads messages, typed text, screen content or screenshots. Nothing is shared. Turn it off at any time in Accessibility settings."
 
@@ -67,8 +69,60 @@ private fun PermissionRow(icon:ImageVector,title:String,why:String,on:Boolean,re
                 TextButton({
                     runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
                 }) {Text("Open ProBoo app info")}
-                Hint("If enabled but inactive, turn the service off and back on. After a restart, unlock the device. Check whether your work profile or battery settings pause ProBoo.")
+                Hint("If the switch is on but monitoring is paused, check App limits → Connection & battery help. On POCO, allow Background autostart for ProBoo. Unlock after restarting and wait for Connected.")
             }
+        }
+    }
+}
+
+@Composable
+internal fun LimitHelp() {
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val xiaomi = remember { hasXiaomiControls() }
+    fun launch(intent: Intent, fallback: String) {
+        runCatching { context.startActivity(intent) }.onFailure {
+            android.widget.Toast.makeText(context, fallback, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    Panel {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Symbol(Icons.Rounded.HealthAndSafety)
+            Column(Modifier.weight(1f)) {
+                Heading("App limits troubleshooting")
+                Hint(if (expanded) "Hide the five checks" else "Five checks if blocking stops")
+            }
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+        }
+        if (expanded) {
+            HorizontalDivider()
+            Heading("Developer options")
+            Hint("Only check these if Developer options are already on. You can skip this section if the menu is hidden.")
+            Text("1. Background process limit → Standard limit")
+            Text("2. Don't keep activities → Off")
+            Text("3. Wait for debugger → Off")
+            TextButton({
+                launch(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                    "Search Android Settings for Developer options if already enabled.")
+            }) { Text("Open Developer options") }
+            HorizontalDivider()
+            Heading("Background activity")
+            Text("4. ProBoo battery saver → No restrictions")
+            Hint("In ProBoo app info, open Battery or Battery saver. Some phones call this Unrestricted. It can increase battery use.")
+            OutlinedButton({
+                launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                    "Open Android Settings → Apps → ProBoo → Battery.")
+            }, Modifier.fillMaxWidth()) { Text("Open ProBoo app info") }
+            Text("5. Background autostart → On, if available")
+            Hint("On POCO and Xiaomi, open Settings → Apps → Permissions → Background autostart and allow ProBoo.")
+            if (xiaomi) OutlinedButton({ openAutostart(context) }, Modifier.fillMaxWidth()) {
+                Text("Open Background autostart")
+            }
+            HorizontalDivider()
+            Heading("Try a saved rule")
+            Hint("Check Accessibility and Usage access. In App limits, turn on “Keep limits active”. Use “Check this rule” on an app that should be blocked now. Lock the phone, unlock it and try again. Read “Last check” for the result.")
+            TextButton({ expanded = false }) { Text("Close troubleshooting") }
         }
     }
 }
@@ -93,6 +147,7 @@ fun PermissionCentre(vm:MainModel,active:Boolean) {
     }
     LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item { Hint("Choose only the features you want. You can change any access later in Android Settings.") }
+        item("limit-help") { LimitHelp() }
         item { PermissionRow(Icons.Rounded.LockClock,"App limits",
             if(active) "Connected. This service enforces rules and times selected-app focus."
             else "${connection.title}. ${connection.guide}",active) { consent=true } }

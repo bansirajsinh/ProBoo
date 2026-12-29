@@ -17,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.proboo.app.BuildConfig
 import com.proboo.app.R
 import com.proboo.app.focus.RewardSettings
 import com.proboo.app.limits.LimitsScreen
@@ -75,7 +76,10 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
                             Goals(p,"Save and continue") { vm.save(it); step=2 }
                         }
                         2,3 -> ChooseApps(vm,if(index==2)"Distracting" else "Productive")
-                        4 -> LimitsScreen(vm.limits,active) { step=5 }
+                        4 -> {
+                            val focusing by vm.focus.blocking.collectAsStateWithLifecycle(false)
+                            LimitsScreen(vm.limits, active, focusing) { step=5 }
+                        }
                         5 -> PermissionCentre(vm,active)
                         6 -> Column(Modifier.verticalScroll(rememberScrollState()).padding(gutter)) {
                             Panel {
@@ -131,6 +135,7 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
                 }
             }
         } }
+        item("limit-help") { LimitHelp() }
         item { Panel {
             listOf(Triple(Icons.Rounded.AdminPanelSettings,"Permission centre","access"),
                 Triple(Icons.Rounded.PersonOutline,"Edit profile","profile"),
@@ -149,6 +154,6 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
         item { SoundSettings(vm) }
         item { Panel { MotivationSettings(vm) {open("access")} } }
         item { Goals(p,"Save goals") { vm.save(it,"Goals updated") } }
-        item { Hint("ProBoo  /  2.1.0     ·     Own your time. Design your day.") }
+        item { Hint("ProBoo  /  ${BuildConfig.VERSION_NAME}     ·     Own your time. Design your day.") }
     }
 }

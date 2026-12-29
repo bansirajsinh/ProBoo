@@ -5,21 +5,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.rounded.AlarmOn
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +31,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.proboo.app.data.ToneSettings
 import com.proboo.app.ui.ProTheme
 import com.proboo.app.ui.glass
+import com.proboo.app.ui.AlertGlass
+import com.proboo.app.ui.AlertBadge
+import com.proboo.app.ui.SwipeComplete
+import com.proboo.app.ui.alertPill
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.catch
@@ -84,13 +86,14 @@ fun TaskAlarmPrompt(repo: TaskRepository) {
 }
 
 @Composable
-private fun AlarmView(repo: TaskRepository, ring: Ring, count: Int) {
+private fun AlarmView(repo: TaskRepository, ring: Ring, count: Int) = AlertGlass {
     key(ring.item.id, ring.at) {
         val scope = rememberCoroutineScope()
         val ctx = LocalContext.current
         val owner = LocalLifecycleOwner.current
         val lock = remember(ctx) { ctx.getSystemService(KeyguardManager::class.java) }
-        val formatter = taskTime(ToneSettings.use24(ctx))
+        val use24 = ToneSettings.use24(ctx)
+        val formatter = remember(use24) { taskTime(use24) }
         val item = ring.item
         val id = item.id
         val habit = item.habitKey != null
@@ -133,35 +136,33 @@ private fun AlarmView(repo: TaskRepository, ring: Ring, count: Int) {
                 }
             }
         }
-        val glow = listOf(cs.primary.copy(alpha = .16f), cs.secondary.copy(alpha = .05f), Color.Transparent)
-        Box(Modifier.fillMaxSize().background(cs.background).background(Brush.radialGradient(glow))
-            .safeDrawingPadding(), contentAlignment = Alignment.Center) {
-            Column(Modifier.widthIn(max = 540.dp).fillMaxSize().padding(horizontal = 20.dp)) {
+        BoxWithConstraints(Modifier.widthIn(max = 540.dp).fillMaxSize()) {
+            val short = maxHeight < 500.dp
+            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)
+                .then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 // Keep silence reachable while a long checklist scrolls.
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Alarm, null, Modifier.size(36.dp)
-                        .background(cs.primary.copy(alpha = .13f), CircleShape).padding(7.dp), tint = cs.primary)
+                    Icon(Icons.Outlined.Alarm, null, Modifier.size(40.dp).alertPill().padding(9.dp), tint = cs.primary)
                     Spacer(Modifier.width(10.dp))
                     Text("ProBoo", Modifier.weight(1f), color = cs.onBackground, style = styles.titleMedium)
-                    TextButton(onClick = { act { repo.silence(id, at = ring.at) } }) {
-                        Text(if (ring.before) "Silence early alert" else "Silence")
+                    TextButton(onClick = { act { repo.silence(id, at = ring.at) } },
+                        modifier = Modifier.alertPill().heightIn(min = 48.dp), enabled = !busy) {
+                        Text("Silence", Modifier.padding(horizontal = 10.dp), color = cs.onSurface)
                     }
                 }
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+                    Modifier.fillMaxWidth().then(if (short) Modifier else
+                        Modifier.weight(1f).verticalScroll(rememberScrollState())).padding(vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(when {
-                        ring.before -> "EARLY REMINDER"
-                        habit -> "HABIT ALARM"
-                        else -> "TASK ALARM"
-                    }, color = cs.primary, style = styles.labelLarge)
-                    Text(clock, style = styles.displayMedium, color = cs.onBackground, textAlign = TextAlign.Center)
+                    AlertBadge(if (habit) Icons.Rounded.CheckCircle else Icons.Rounded.AlarmOn,
+                        if (habit) "HABIT ALARM" else "TASK ALARM")
+                    Text(clock, style = styles.displayLarge, color = cs.onBackground, textAlign = TextAlign.Center)
                     Column(Modifier.fillMaxWidth().glass().padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(item.title, style = styles.headlineSmall, color = cs.onSurface)
-                        val time = if (ring.before) ring.alarm.time else ring.at
+                        val time = ring.at
                         Text("Alarm · ${time.label()}", color = cs.primary, style = styles.titleSmall)
                         if (!habit && item.due != time) Text("Due · ${item.due.label()}",
                             color = cs.onSurfaceVariant, style = styles.bodyMedium)
@@ -199,30 +200,25 @@ private fun AlarmView(repo: TaskRepository, ring: Ring, count: Int) {
                         }
                     }
                     if (count > 1) Text("${count - 1} more waiting", color = cs.primary)
-                    Text(if (ring.before) "Silence keeps the scheduled alarm. Completing cancels it."
-                        else "Silence leaves this unfinished. Rings up to ${ring.alarm.maxMinutes} min.",
-                        textAlign = TextAlign.Center, color = cs.onSurfaceVariant, style = styles.bodyMedium)
+                    Text("Rings for up to ${ring.alarm.maxMinutes} min · Silence keeps it open",
+                        textAlign = TextAlign.Center, color = cs.onSurfaceVariant, style = styles.bodySmall)
                     warning?.let { Text(it, color = cs.error) }
                     snoozeFailure?.takeIf { it.first == id }?.let { Text(it.second, color = cs.error) }
                 }
                 Column(Modifier.fillMaxWidth().heightIn(max = 200.dp)
                     .verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { act { repo.setDone(id, true, ring.at) } },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp), enabled = !busy
-                    ) {
-                        Checkbox(false, null, colors = CheckboxDefaults.colors(uncheckedColor = cs.onPrimary))
-                        Spacer(Modifier.width(12.dp))
-                        Text(if (habit) "Check in & stop alarm" else "Complete task & stop alarm")
+                    SwipeComplete(if (habit) "Swipe to check in" else "Swipe to complete",
+                        if (habit) "Check in & stop alarm" else "Complete task & stop alarm", !busy) {
+                        act { repo.setDone(id, true, ring.at) }
                     }
-                    if (!ring.before) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (mins in listOf(5, 10)) {
-                            OutlinedButton(
+                            TextButton(
                                 onClick = { act { repo.silence(id, mins, at = ring.at) } },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                modifier = Modifier.weight(1f).alertPill().heightIn(min = 50.dp),
                                 enabled = !busy, contentPadding = PaddingValues(8.dp)
-                            ) { Text("Snooze $mins min", textAlign = TextAlign.Center) }
+                            ) { Text("Snooze $mins min", textAlign = TextAlign.Center, color = cs.onSurface) }
                         }
                     }
                 }

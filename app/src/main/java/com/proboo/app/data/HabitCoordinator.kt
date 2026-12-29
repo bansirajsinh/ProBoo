@@ -99,7 +99,8 @@ class HabitCoordinator(private val db: ProDatabase, private val tasks: TaskRepos
                         tasks.syncHabit(key, "", null, false, false)
                     continue
                 }
-                tasks.syncHabit(key, item.habit.name, time, item.alert.remind, item.alert.ring)
+                tasks.syncHabit(key, item.habit.name, time, item.alert.remind, item.alert.ring,
+                    description = item.habit.description)
             }
         }
     }

@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.SystemClock
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.viewModelScope
@@ -73,7 +74,15 @@ class FocusCompletionTest {
             ui.waitUntil(20_000L) { ui.onAllNodesWithText(title).fetchSemanticsNodes().size == 1 }
             ui.onNodeWithText(title).assertIsDisplayed()
             if (kind == "Work") ui.onNodeWithText("Practice session").assertExists()
-            ui.onNodeWithText("Mark complete").performScrollTo().assertIsDisplayed().performClick()
+            val slider = ui.onNodeWithTag("alarm-swipe").performScrollTo().assertIsDisplayed()
+            if (kind == "Work") {
+                slider.performTouchInput {
+                    swipe(Offset(width * .09f, centerY), Offset(width * .96f, centerY), 500)
+                }
+            } else {
+                slider.performClick()
+                ui.onNodeWithText("Mark complete").performScrollTo().assertIsDisplayed().performClick()
+            }
             runBlocking {
                 val finished = withTimeout(20_000L) {
                     repo.sessions.first { rows -> rows.singleOrNull()?.status == "DONE" }.single()

@@ -36,33 +36,55 @@ class TaskIntegrationTest {
             repo.save(Plan(TaskOccurrenceEntity(title="Review study plan",habitKey="$habit/$day",start=at,due=at)))
         }
         compose.setContent { com.proboo.app.ui.ProTheme("Dark") { TaskAlarmPrompt(repo) } }
-        repo.ringing.value=listOf(Ring(plan.item,AlarmEntity(plan.item.id,at),at,false))
-        compose.waitUntil(15000) {compose.onAllNodesWithText("Check in & stop alarm").fetchSemanticsNodes().isNotEmpty()}
+        repo.ringing.value=listOf(Ring(plan.item,AlarmEntity(plan.item.id,at),at))
+        compose.waitUntil(15000) {compose.onAllNodesWithText("Swipe to check in").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("Review study plan").assertExists()
+        compose.onNodeWithTag("alarm-swipe").performScrollTo().performClick()
         compose.onNodeWithText("Check in & stop alarm").performScrollTo().performClick()
         compose.waitUntil(15000) { repo.ringing.value.isEmpty() }
         assertTrue(runBlocking {db.tasks().habitComplete(habit,day)})
     }
 
-    @Test fun earlySilencePreservesMainAndCannotSilenceNextPhase() = runBlocking {
+    @Test fun notificationOnlyLeadPreservesMainEvenForOldRingingIntent() = runBlocking {
         val dao=db.tasks()
         val series=dao.create(TaskEntity())
         val item=TaskOccurrenceEntity(taskId=series,title="Morning")
         val id=dao.insert(item)
         val time=System.currentTimeMillis()+LEAD
-        val alarm=AlarmEntity(id,time,beforeDelivered=true)
+        val alarm=AlarmEntity(id,time)
         dao.save(alarm)
-        val early=Ring(item.copy(id=id),alarm,time-LEAD,true)
-        repo.ringing.value=listOf(early)
-        repo.silence(id,at=time-LEAD)
+        repo.trigger(id, time-LEAD, sound=true, before=true)
+        repo.remind(id, time-LEAD, before=true)
         assertTrue(repo.ringing.value.isEmpty())
-        assertEquals(alarm,dao.find(id)!!.alarm)
-        assertTrue(validTrigger(time,false,true,null,time,false,time))
-        repo.ringing.value=listOf(early.copy(at=time,before=false))
+        val saved = dao.find(id)!!.alarm!!
+        assertTrue(saved.beforeDelivered || saved.problem != null)
+        assertFalse(saved.delivered)
+        assertTrue(validTrigger(time,saved.delivered,saved.beforeDelivered,null,time,false,time))
+        repo.ringing.value=listOf(Ring(item.copy(id=id),saved,time))
         repo.silence(id,at=time-LEAD)
         assertEquals(time,repo.ringing.value.single().at)
         repo.silence(id,at=time)
         assertTrue(repo.ringing.value.isEmpty())
+        repo.delete(dao.find(id)!!)
+        Unit
+    }
+
+    @Test fun habitLeadWithBothOptionsDoesNotStartAlarmPlayback() = runBlocking {
+        val dao = db.tasks()
+        val time = System.currentTimeMillis() + LEAD
+        val id = dao.insert(TaskOccurrenceEntity(taskId = dao.create(TaskEntity()),
+            habitKey = "42/2026-12-27", title = "Take a walk", due = time))
+        dao.save(AlarmEntity(id, time))
+        dao.save(ReminderEntity(id, time))
+        repo.remind(id, time - LEAD, before = true)
+        val after = dao.find(id)!!
+        assertTrue(repo.ringing.value.isEmpty())
+        assertFalse(after.alarm!!.delivered)
+        assertFalse(after.reminder!!.delivered)
+        assertTrue(after.alarm!!.beforeDelivered || after.alarm!!.problem != null)
+        assertEquals(after.alarm!!.beforeDelivered, after.reminder!!.beforeDelivered)
+        repo.delete(after)
+        Unit
     }
 
     @Test fun crudAndSingleSuccessorOnConcurrentCompletion() = runBlocking {
@@ -132,12 +154,21 @@ class TaskIntegrationTest {
             }
         }
         compose.onAllNodesWithText("Add task").onFirst().performClick()
+        compose.waitForIdle()
         compose.onNode(hasSetTextAction() and hasText("Task title")).performTextInput("Review plans")
+        compose.onNodeWithText("Review plans").assertExists()
         compose.onNodeWithContentDescription("Enable reminder").performScrollTo().assertIsOn().performClick()
-        compose.onNodeWithText("Save").performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("Complete Review plans").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Enable reminder").assertIsOff()
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("Complete Review plans").fetchSemanticsNodes().isNotEmpty() }
+        // A late-night default can fall tomorrow, in which case Calendar is correct.
+        val savedDay = runBlocking { repo.stats.first().single().due.local().toLocalDate() }
+        if (savedDay == java.time.LocalDate.now()) {
+            compose.onNodeWithContentDescription("Previous day").assertDoesNotExist()
+        }
         compose.onNodeWithContentDescription("Complete Review plans").performClick()
-        compose.waitUntil(5000) { runBlocking { repo.stats.first().single().completed != null } }
+        compose.waitUntil(15000) { runBlocking { repo.stats.first().single().completed != null } }
+        compose.waitForIdle()
     }
 
     @Test fun hiddenHabitRefreshPreservesEarlyDeliveryAndPrimarySnooze() = runBlocking {
@@ -170,15 +201,18 @@ class TaskIntegrationTest {
                 listOf(SubtaskEntity(0, 0, "Stand up", true))))
         }
         compose.setContent { MaterialTheme { TaskAlarmPrompt(repo) } }
-        compose.onNodeWithText("Complete task & stop alarm").assertDoesNotExist()
+        compose.onNodeWithTag("alarm-swipe").assertDoesNotExist()
         // Inject a verified queue entry only. No Android alarm, vibration or sound.
         val at = System.currentTimeMillis()
-        repo.ringing.value = listOf(Ring(plan.item, AlarmEntity(plan.item.id, at), at, false))
+        repo.ringing.value = listOf(Ring(plan.item, AlarmEntity(plan.item.id, at), at))
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("1 of 1 steps complete").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Stretch").assertExists()
-        compose.onNodeWithText("Complete task & stop alarm").performScrollTo().performClick()
+        compose.onNodeWithTag("alarm-swipe").performScrollTo().performTouchInput {
+            swipe(androidx.compose.ui.geometry.Offset(width * .09f, centerY),
+                androidx.compose.ui.geometry.Offset(width * .96f, centerY), 500)
+        }
         compose.waitUntil(5000) { repo.ringing.value.isEmpty() }
         assertNotNull(runBlocking { db.tasks().find(plan.item.id)!!.item.completed })
     }

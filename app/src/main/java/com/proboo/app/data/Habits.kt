@@ -5,7 +5,12 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 @Entity(tableName="habits",indices=[Index(value=["name","period"],unique=true)])
-data class Habit(@PrimaryKey(autoGenerate=true) val id:Long=0,val name:String,val period:String)
+data class Habit(
+    @PrimaryKey(autoGenerate=true) val id: Long = 0,
+    val name: String,
+    val period: String,
+    @ColumnInfo(defaultValue = "''") val description: String = ""
+)
 
 @Entity(tableName="checkins",primaryKeys=["habit","day"],foreignKeys=[
     ForeignKey(entity=Habit::class,parentColumns=["id"],childColumns=["habit"],onDelete=ForeignKey.CASCADE)

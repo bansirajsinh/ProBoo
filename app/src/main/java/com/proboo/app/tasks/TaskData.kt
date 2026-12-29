@@ -188,7 +188,7 @@ internal const val LEAD = 5 * 60_000L
 internal fun AlarmEntity.carryAcrossMidnight(now: Long, active: Boolean): Boolean =
     active || (!delivered && snooze != null && snooze > now - 60_000L)
 
-/** A main reminder may coincide with an early alarm, and vice versa. */
+/** An advance notice and the other option's main time may coincide. */
 internal fun ReminderEntity.phaseAt(at: Long, now: Long): Boolean? {
     val before = at == time - LEAD
     return if (validTrigger(time, delivered, beforeDelivered, null, at, before, now)) before else null

@@ -4,7 +4,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.proboo.app.data.*
 import com.proboo.app.ui.permissions
 import dagger.hilt.android.EntryPointAccessors
-import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -19,13 +18,14 @@ class DeviceAlarmTest {
         assertEquals(manager.areNotificationsEnabled(), access.alerts)
         if (android.os.Build.VERSION.SDK_INT >= 34) assertEquals(manager.canUseFullScreenIntent(), access.full)
         val kind = InstrumentationRegistry.getArguments().getString("alarmProbe") ?: return
-        require(android.os.Build.MODEL.contains("sdk", true) && kind in listOf("task","habit","focus","break"))
+        require(android.os.Build.MODEL.contains("sdk", true) && kind in listOf("task","habit","focus","break","pair"))
         check(access.alarms && access.alerts && access.full) { "Review the emulator's alarm permissions" }
         val app = EntryPointAccessors.fromApplication(ctx, HabitEntry::class.java)
         val tasks = app.tasks()
         val db = app.database()
         val now = System.currentTimeMillis()
-        val at = now + 35000L
+        // Leave room for an update in place before the notification-only lead.
+        val at = if (kind == "pair") (now / 60_000L + 7L) * 60_000L else now + 35_000L
         runBlocking {
             if (kind == "focus" || kind == "break") {
                 val timer = (ctx.applicationContext as com.proboo.app.ProBoo).focus
@@ -34,17 +34,30 @@ class DeviceAlarmTest {
                 assertEquals(mode, db.focus().open()?.kind)
                 return@runBlocking
             }
-            val item = if (kind == "task") {
+            suspend fun scheduleHabit(time: Long): Plan {
+                val local = java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault())
+                val date = local.toLocalDate()
+                val name = "Stretch for two minutes"
+                val habit = db.habits().insert(Habit(name = name, period = "Anytime"))
+                val key = "$habit/$date"
+                if (kind == "pair") {
+                    // Persist the planner entry too, so a package update can reconstruct it.
+                    db.habits().save(HabitAlert(habit, null, true, true))
+                    db.habits().save(HabitPlan(habit, date.toString(), local.hour * 60 + local.minute))
+                    HabitCoordinator(db, tasks).refresh()
+                } else tasks.syncHabit(key, name, time, true, true)
+                return checkNotNull(db.tasks().findHabit(key))
+            }
+            val item = if (kind == "task" || kind == "pair") {
                 tasks.save(Plan(TaskOccurrenceEntity(title = "Review study notes", start = at, due = at,
                     description = "Read the summary and finish the checklist."),
                     listOf(SubtaskEntity(0,0,"Read the summary"),SubtaskEntity(0,1,"Write three questions")),
                     ReminderEntity(0,at), AlarmEntity(0,at)))
-            } else {
-                val date = ZonedDateTime.now().plusSeconds(35).toLocalDate()
-                val habit = db.habits().insert(Habit(name = "Stretch · ${now%10000}", period = "Morning"))
-                val key = "$habit/$date"
-                tasks.syncHabit(key, "Stretch for two minutes", at, true, true)
-                checkNotNull(db.tasks().findHabit(key))
+            } else scheduleHabit(at)
+            if (kind == "pair") {
+                val next = scheduleHabit(at + 60_000L)
+                assertEquals(at + 60_000L, next.alarm?.time)
+                assertNull(next.alarm?.problem)
             }
             assertNotNull(item.alarm)
             assertNull(item.alarm?.problem)

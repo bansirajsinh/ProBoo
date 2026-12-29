@@ -10,5 +10,8 @@ local.properties
 *.apk
 *.zip
 captures/
+SCREENSHOTS/
+verification/
+ProBoo-v*.apk.sha256
 *.md
 !/README.md

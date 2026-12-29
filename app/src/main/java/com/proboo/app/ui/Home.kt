@@ -54,6 +54,21 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
         scope.launch { vm.runAction { vm.history.refresh() }.join(); refreshing=false }
     }) {
         LazyColumn(Modifier.fillMaxSize(),contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            item("routine-library") {
+                Row(Modifier.fillMaxWidth().glass()
+                    .clickable(role = Role.Button) { open("library") }
+                    .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Symbol(Icons.Rounded.AutoStories)
+                    Column(Modifier.weight(1f)) {
+                        Heading("Routine library")
+                        Text("${RoutineIdeas.all.size} ideas for habits and tasks", style = fonts.bodySmall,
+                            color = colors.onSurfaceVariant)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
+                }
+            }
             item("time") { Panel {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Heading("Screen time")

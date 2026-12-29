@@ -37,7 +37,7 @@ import java.time.format.DateTimeFormatter
                 },Modifier.fillMaxWidth().heightIn(min=56.dp)) { Text(ToneSettings.time(context,minute),style=fonts.headlineSmall) }
                 OutlinedTextField(title,{title=it.take(80)},Modifier.fillMaxWidth(),label={ Text("Label (optional)") },singleLine=true)
                 Hint("Sound  ·  ${ToneSettings.title(context)}")
-                Hint("Appears in Tasks. Alerts at the selected time and five minutes before, if still upcoming. Edit or cancel it in Tasks.")
+                Hint("A notification appears five minutes before. The alarm rings at the selected time. Edit or cancel it in Tasks.")
                 if(!allowed) Text("Allow notifications and exact alarms to set a ringing alarm.",color=colors.error)
             }
         },confirmButton={

@@ -17,7 +17,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.ScrollView
 import android.media.AudioManager
-import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.SystemClock
@@ -29,20 +28,26 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.proboo.app.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
-/** Non-modal and short-lived. Controls are offered only after leaving the restricted app. */
-internal class LimitAlert(private val service: LimitService) {
+/** A denial has exactly one presentation. The launcher callback is diagnostic only. */
+internal enum class LimitNotice(val fullScreen: Boolean, val lifetime: Long) {
+    VISIT(false, 3_800L), BLOCK(true, 12_000L), PREVIEW(true, 12_000L)
+}
+
+/** Short-lived and dismissible. A newer window, lock or unbind cancels pending display work. */
+internal class LimitAlert(private val service: LimitService, private val scope: CoroutineScope) {
     private val handler = Handler(Looper.getMainLooper())
     private val windows get() = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var banner: android.view.View? = null
-    private var tone: Ringtone? = null
+    private var sound: Job? = null
     private var lastSound = -30_000L
-    private val stopSound = Runnable {
-        runCatching { tone?.stop() }
-        tone = null
-    }
-    private var expandOnHome: (() -> Unit)? = null
-    fun onHome() { expandOnHome?.invoke() }
+    private var retry: Runnable? = null
     var blocked = false
         private set
     private val hide = Runnable { dismiss() }
@@ -53,9 +58,10 @@ internal class LimitAlert(private val service: LimitService) {
     }
 
     fun dismiss() {
-        expandOnHome = null
-        handler.removeCallbacks(stopSound)
-        stopSound.run()
+        retry?.let(handler::removeCallbacks)
+        retry = null
+        sound?.cancel()
+        sound = null
         blocked = false
         handler.removeCallbacks(hide)
         val old = banner ?: return
@@ -68,35 +74,51 @@ internal class LimitAlert(private val service: LimitService) {
             service.getSystemService(AudioManager::class.java)?.ringerMode != AudioManager.RINGER_MODE_NORMAL ||
             SystemClock.elapsedRealtime() - lastSound < 30_000L) return
         lastSound = SystemClock.elapsedRealtime()
-        runCatching {
-            val uri = ToneSettings.uri(service).takeIf { it.startsWith("content:") }?.let(Uri::parse)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            tone = RingtoneManager.getRingtone(service, uri)
-            tone?.isLooping = false
-            tone?.play()
-            handler.postDelayed(stopSound, 3000)
+        sound = scope.launch(Dispatchers.IO) {
+            val tone = runCatching {
+                val uri = ToneSettings.uri(service).takeIf { it.startsWith("content:") }?.let(Uri::parse)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                RingtoneManager.getRingtone(service, uri)
+            }.getOrNull() ?: return@launch
+            try {
+                ensureActive()
+                runCatching { tone.isLooping = false; tone.play() }
+                delay(3_000)
+            } finally {
+                runCatching { tone.stop() }
+            }
         }
     }
 
-    fun show(title: String, message: String, blocked: Boolean = false, wallet: Boolean = false,
-             expanded: Boolean = false) {
+    fun show(title: String, message: String) = render(LimitNotice.VISIT, title, message)
+
+    fun preview() = render(LimitNotice.PREVIEW, "Test alert",
+        "This is how a blocked visit looks. Your limits and opening counts are unchanged.")
+
+    fun showBlock(title: String, message: String, wallet: Boolean) =
+        render(LimitNotice.BLOCK, title, message, wallet)
+
+    private fun render(kind: LimitNotice, title: String, message: String, wallet: Boolean = false) {
         dismiss()
-        this.blocked = blocked
-        if (blocked && !expanded) expandOnHome = { show(title, message, true, wallet, true) }
+        val expanded = kind.fullScreen
+        blocked = kind == LimitNotice.BLOCK
         val dark = expanded || service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
         val tint = Color.parseColor(if (dark) "#A8F078" else "#176B50")
         val ink = Color.parseColor(if (dark) "#F5F7FA" else "#14251F")
-        val glass = if (dark) intArrayOf(Color.parseColor("#F52D403A"), Color.parseColor("#F2162029"))
-            else intArrayOf(Color.parseColor("#F5EEFAF6"), Color.parseColor("#F8FFFFFF"))
+        val glass = when {
+            expanded -> intArrayOf(0x92476F79.toInt(), 0xAA10283A.toInt(), 0x92544582.toInt())
+            dark -> intArrayOf(0xEE325960.toInt(), 0xF2182439.toInt())
+            else -> intArrayOf(0xF0E1FFF7.toInt(), 0xF9F5F3FF.toInt())
+        }
         val frame = Banner(service).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18.dp, 14.dp, 18.dp, if (blocked) 5.dp else 16.dp)
             elevation = 14.dp.toFloat()
             clipToOutline = true
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, glass).apply {
-                cornerRadius = 24.dp.toFloat()
-                setStroke(1.dp, (tint and 0xffffff) or 0x75000000)
+                cornerRadius = (if (expanded) 34 else 24).dp.toFloat()
+                setStroke(1.dp.coerceAtLeast(1), if (expanded) 0x91D6FAFF.toInt() else (tint and 0xffffff) or 0x75000000)
             }
         }
         val header = LinearLayout(service).apply {
@@ -105,7 +127,7 @@ internal class LimitAlert(private val service: LimitService) {
             addView(ImageView(service).apply { setImageResource(com.proboo.app.R.drawable.mark) },
                 LinearLayout.LayoutParams(24.dp, 24.dp))
             addView(TextView(service).apply {
-                text = if (blocked) "PROBOO   /   LIMIT" else "PROBOO"
+                text = if (expanded) "PROBOO   ·   APP LIMITS" else "PROBOO"
                 letterSpacing = .12f
                 textSize = 11f
                 setPadding(8.dp, 0, 0, 0)
@@ -122,7 +144,7 @@ internal class LimitAlert(private val service: LimitService) {
                 if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             })
         }
-        if (expanded) line("Limit reached", 32f, ink, true)
+        if (expanded) line(if (blocked) "Limit reached" else "Alert preview", 32f, ink, true)
         line(title.take(48), if (expanded) 23f else 19f, if (expanded) tint else ink, true)
         line(message, if (expanded) 17f else 14f, ink, false)
         if (expanded) {
@@ -130,13 +152,14 @@ internal class LimitAlert(private val service: LimitService) {
             line(" ", 12f, ink, false)
             line("Take a breath. What deserves your next five minutes?", 16f, ink, false)
             frame.addView(Button(service).apply {
-                text = "Dismiss and stay on Home"
+                text = if (blocked) "Dismiss" else "Back to App limits"
                 isAllCaps = false
                 setTextColor(Color.parseColor("#10281F"))
                 minHeight = 52.dp
-                background = GradientDrawable().apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFFE0FFC4.toInt(), tint, 0xFF6BDDB5.toInt())).apply {
                     cornerRadius = 28.dp.toFloat()
-                    setColor(tint)
+                    setStroke(1.dp.coerceAtLeast(1), 0xAAFFFFFF.toInt())
                 }
                 setOnClickListener { dismiss() }
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 22.dp })
@@ -149,7 +172,12 @@ internal class LimitAlert(private val service: LimitService) {
                     textSize = 13f
                     isAllCaps = false
                     setPadding(0, 0, 0, 0)
-                    setTextColor(tint)
+                    setTextColor(ink)
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0x35FFFFFF, 0x141C293D)).apply {
+                        cornerRadius = 26.dp.toFloat()
+                        setStroke(1.dp.coerceAtLeast(1), 0x60D6F2FF)
+                    }
                     minHeight = 48.dp
                     setOnClickListener {
                         dismiss()
@@ -165,7 +193,9 @@ internal class LimitAlert(private val service: LimitService) {
                             Toast.makeText(service, "Open ProBoo to continue.", Toast.LENGTH_SHORT).show()
                         }
                     }
-                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                    setMargins(2.dp, 12.dp, 2.dp, 0)
+                })
             }
             button("Home", null)
             button("Focus", "focus")
@@ -174,12 +204,12 @@ internal class LimitAlert(private val service: LimitService) {
         }
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            (if (blocked) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            (if (expanded) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         val width = minOf(service.resources.displayMetrics.widthPixels - 32.dp, 420.dp).coerceAtLeast(1)
         val view = if (!expanded) frame else ScrollView(service).apply {
             isFillViewport = true
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#F0186159"), Color.parseColor("#F40A1422"), Color.parseColor("#EF48366E")))
+                intArrayOf(0xF2119889.toInt(), 0xF210354D.toInt(), 0xF8111E37.toInt(), 0xEE66489F.toInt()))
             val holder = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -201,18 +231,30 @@ internal class LimitAlert(private val service: LimitService) {
             }
         }
         banner = view
-        runCatching { windows.addView(view, params) }
-            .onSuccess {
-                LimitService.issue.value = null
-                if (expanded) chime()
-                handler.postDelayed(hide, if (expanded) 12_000 else if (blocked) 6_000 else 3_800)
+        fun attach(first: Boolean) {
+            if (banner !== view) return
+            if (!service.canPresentAlert()) {
+                dismiss()
+                return
             }
-            .onFailure {
-                expandOnHome = null
+            if (runCatching { windows.addView(view, params) }.isSuccess) {
+                if (LimitService.issue.value == DISPLAY_ERROR) LimitService.issue.value = null
+                handler.postDelayed(hide, kind.lifetime)
+                if (blocked) runCatching { chime() }
+            } else if (first && expanded && view.parent == null) {
+                // A launcher animation can briefly reject a new window. Retry the
+                // same full screen once, only while it is still the current alert.
+                retry = Runnable { retry = null; attach(false) }.also { handler.postDelayed(it, 300L) }
+            } else {
                 banner = null
-                this.blocked = false
-                LimitService.issue.value = "Android declined an alert. Reconnect Accessibility and tap Test alert."
-                Toast.makeText(service, "ProBoo • $title · $message", Toast.LENGTH_SHORT).show()
+                blocked = false
+                LimitService.issue.value = DISPLAY_ERROR
             }
+        }
+        attach(true)
+    }
+
+    private companion object {
+        const val DISPLAY_ERROR = "Android could not display the alert. Open App limits and try Test alert."
     }
 }

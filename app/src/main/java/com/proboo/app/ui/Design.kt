@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
@@ -90,19 +91,33 @@ val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
     val blue=if(nightMode)Color(0xFF284373) else Color(0xFFACDCF7)
     val violet=if(nightMode)Color(0xFF6546A1) else Color(0xFFC4BAFF)
     val sea=if(nightMode)Color(0xFF117C8B) else Color(0xFF7DE5E4)
-    return background(bg).drawWithCache {
-        val left=Brush.radialGradient(listOf(green.copy(.68f),green.copy(0f)),
-            Offset(size.width*.04f,size.height*.05f),size.width*.85f)
-        val right=Brush.radialGradient(listOf(blue.copy(.66f),blue.copy(0f)),
-            Offset(size.width*1.06f,size.height*.56f),size.width*.92f)
-        val violetPool=Brush.radialGradient(listOf(violet.copy(.72f),violet.copy(.21f),violet.copy(0f)),
-            Offset(size.width*.91f,size.height*.94f),size.width*.58f)
-        val reef=Brush.radialGradient(listOf(sea.copy(.66f),sea.copy(0f)),
-            Offset(size.width*.17f,size.height*.96f),size.width*.5f)
-        val gleam=Brush.radialGradient(listOf(blue.copy(.38f),blue.copy(0f)),
-            Offset(size.width*.93f,size.height*.12f),size.width*.51f)
+    return drawWithCache {
+        // Only the soft background is downsampled. Rasterize its five gradients
+        // once per size/theme so scrolling and crossfades need one texture draw.
+        val scale = minOf(.25f, 512f / size.maxDimension.coerceAtLeast(1f))
+        val w = (size.width * scale).toInt().coerceAtLeast(1)
+        val h = (size.height * scale).toInt().coerceAtLeast(1)
+        val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(bg.toArgb())
+        val paint = android.graphics.Paint()
+        fun light(x: Float, y: Float, radius: Float, tint: Color, opacity: Float, middle: Float? = null) {
+            val stops = if (middle == null) listOf(opacity, 0f) else listOf(opacity, middle, 0f)
+            paint.shader = android.graphics.RadialGradient(w * x, h * y, w * radius,
+                stops.map { tint.copy(alpha = it).toArgb() }.toIntArray(), null,
+                android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawPaint(paint)
+        }
+        light(.04f, .05f, .85f, green, .68f)
+        light(1.06f, .56f, .92f, blue, .66f)
+        light(.93f, .12f, .51f, blue, .38f)
+        light(.91f, .94f, .58f, violet, .72f, .21f)
+        light(.17f, .96f, .50f, sea, .66f)
+        val image = bitmap.asImageBitmap()
+        val destination = IntSize(size.width.toInt(), size.height.toInt())
         onDrawBehind {
-            drawRect(left);drawRect(right);drawRect(gleam);drawRect(violetPool);drawRect(reef)
+            drawImage(image, srcOffset = IntOffset.Zero, srcSize = IntSize(w, h),
+                dstSize = destination, filterQuality = FilterQuality.Low)
         }
     }
 }
@@ -132,13 +147,29 @@ val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
 /** Avoids Material 3 1.4 SnackbarHost's currentRecomposeScope crash inside inline containers. */
 @Composable fun ProSnackbarHost(host: SnackbarHostState, modifier: Modifier = Modifier) {
     val current = host.currentSnackbarData
+    val accessibility = LocalAccessibilityManager.current
     var displayed by remember { mutableStateOf<SnackbarData?>(null) }
-    if (current != null) displayed = current
     LaunchedEffect(current) {
-        if (current == null && displayed != null) {
+        if (current == null) {
             kotlinx.coroutines.delay(160)
             displayed = null
+            return@LaunchedEffect
         }
+        displayed = current
+        // A custom host must resume showSnackbar itself, or later messages
+        // stay queued and the first one permanently covers the screen.
+        val visual = current.visuals
+        val timeout = when (visual.duration) {
+            SnackbarDuration.Short -> 4_000L
+            SnackbarDuration.Long -> 10_000L
+            SnackbarDuration.Indefinite -> return@LaunchedEffect
+        }
+        val duration = accessibility?.calculateRecommendedTimeoutMillis(
+            timeout, containsIcons = true, containsText = true,
+            containsControls = visual.actionLabel != null || visual.withDismissAction
+        ) ?: timeout
+        kotlinx.coroutines.delay(duration)
+        current.dismiss()
     }
     AnimatedVisibility(
         visible = current != null,
@@ -146,7 +177,7 @@ val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
         exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f),
         modifier = modifier
     ) {
-        displayed?.let { Snackbar(it) }
+        (current ?: displayed)?.let { Snackbar(it, shape = RoundedCornerShape(22.dp)) }
     }
 }
 

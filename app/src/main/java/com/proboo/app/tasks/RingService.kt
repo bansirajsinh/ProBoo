@@ -124,12 +124,7 @@ class RingService : Service() {
         val info = p.alarm
         val open = PendingIntent.getActivity(this, 938,
             Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS)
-        val safety = info.maxMinutes.coerceIn(1, 30) * 60000L
-        val remaining = if (p.before) minOf(safety, info.time - System.currentTimeMillis()) else safety
-        if (remaining <= 0L) {
-            scope.launch { repo.silence(id, at = p.at) }
-            return
-        }
+        val remaining = info.maxMinutes.coerceIn(1, 30) * 60000L
         val notification = Notification.Builder(this, RING_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setCategory(Notification.CATEGORY_ALARM).setOngoing(true)
@@ -138,13 +133,12 @@ class RingService : Service() {
             .setContentTitle(p.item.title)
             .setContentText(when {
                 inCall -> "Call in progress · alarm silenced"
-                p.before -> "5 minutes early · silence to keep the main alarm"
                 queue.size > 1 -> "${queue.size} alarms · tap to manage"
                 else -> "Tap to manage alarm"
             })
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Complete", command(COMPLETE, id, p.at)).build())
-        if (!p.before) notification.addAction(Notification.Action.Builder(null,
+        notification.addAction(Notification.Action.Builder(null,
             "5 min", command(NAP, id, p.at)).build())
         notification.addAction(Notification.Action.Builder(null, "Silence", command(STOP, id, p.at)).build())
         val high = (notices.getNotificationChannel(RING_CHANNEL)?.importance ?: 0) >=

@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WindowsTest {
+    @Test fun briefLauncherFrameCannotChargeAnOpeningButOtherTransitionsDo() {
+        val w = Windows()
+        w.enter("video")
+        w.enter("launcher")
+        val frame = w.serial
+        assertFalse(w.briefLauncherReturn("video", frame, 80))
+        w.enter("video")
+        assertTrue(w.briefLauncherReturn("video", frame, 647))
+        assertFalse(w.briefLauncherReturn("video", frame, 751))
+        w.enter("other")
+        w.enter("video")
+        assertFalse(w.briefLauncherReturn("video", frame, 680))
+        w.enter("launcher")
+        val next = w.serial
+        w.enter(null)
+        w.enter("video")
+        assertFalse(w.briefLauncherReturn("video", next, 30))
+    }
     @Test fun duplicateActivitiesDoNotOpenAnotherVisit() {
         val windows = Windows()
         assertTrue(windows.enter("social"))

@@ -47,7 +47,7 @@ private val categories = listOf("Productive", "Distracting", "Neutral", "Essenti
     "Entertainment", "Educational", "Social Media")
 
 @Composable
-fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit) {
+fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, permissions: () -> Unit) {
     val apps by repo.apps.collectAsStateWithLifecycle()
     val limits by repo.rules.collectAsStateWithLifecycle(emptyList())
     val totals by repo.totals.collectAsStateWithLifecycle(emptyList())
@@ -55,8 +55,14 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
     val usage by repo.usage.collectAsStateWithLifecycle(emptyList())
     val usageAccess by repo.hasUsageAccess.collectAsStateWithLifecycle()
     val issue by LimitService.issue.collectAsStateWithLifecycle()
+    val lastCheck by LimitService.lastCheck.collectAsStateWithLifecycle()
     val connection = rememberLimitAccess(active)
     val context = LocalContext.current
+    val xiaomi = remember { hasXiaomiControls() }
+    val paused = connection == LimitAccess.DISCONNECTED
+    val lastExit by produceState<String?>(null, paused) {
+        value = if (paused) recentLimitExit(context) else null
+    }
     var tryApp by remember { mutableStateOf<InstalledApp?>(null) }
     var needsSetup by rememberSaveable { mutableStateOf(false) }
     var startEnabled by rememberSaveable { mutableStateOf(false) }
@@ -79,7 +85,10 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
         } catch (_: Exception) { failed = true }
         loading = false
     }
-    val visible = remember(apps, byPackage, daily, filter, sort, search) {
+    val visible = remember(apps, byPackage, daily, counted, filter, sort, search, now) {
+        fun ledger(pkg: String) = byPackage[pkg]?.takeIf { it.enabled && it.timed() }?.let {
+            counted[pkg to it.bucket(now)] ?: Totals()
+        }
         val set = apps.filter { app ->
             val rule = byPackage[app.pkg]
             val category = rule?.category ?: "Neutral"
@@ -92,8 +101,8 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
             }
         }
         when (sort) {
-            "Screen time" -> set.sortedByDescending { daily[it.pkg]?.ms ?: 0L }
-            "Openings" -> set.sortedByDescending { daily[it.pkg]?.opens ?: 0 }
+            "Screen time" -> set.sortedByDescending { ledger(it.pkg)?.used ?: daily[it.pkg]?.ms ?: 0L }
+            "Openings" -> set.sortedByDescending { ledger(it.pkg)?.opens ?: daily[it.pkg]?.opens ?: 0 }
             "Name" -> set
             else -> set.sortedBy {
                 val rule = byPackage[it.pkg]
@@ -139,14 +148,25 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                 }
             }
             issue?.let { Text(it, color = colors.error, style = type.bodySmall) }
+            if (active) lastCheck?.let { Text("Last check · $it", style = type.bodySmall, color = colors.primary) }
             if (!active) {
+                if (paused) {
+                    lastExit?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
+                    if (xiaomi) {
+                        Text("Allow ProBoo to start in the background so the phone can restart it after cleanup.",
+                            style = type.bodySmall)
+                        OutlinedButton({ openAutostart(context) }, Modifier.fillMaxWidth()) {
+                            Text("Open Background autostart")
+                        }
+                    }
+                }
                 Button(permissions, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("Set up app limits")
+                    Text(if (paused) "Review Accessibility" else "Set up app limits")
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (nudges > 0) "$nudges with a nudge only. Set a limit for automatic Home."
-                        else "Tap an app to set a limit. Banners use Accessibility.",
+                        else "Blocks open full screen. Warnings use a banner.",
                         Modifier.weight(1f), style = type.bodySmall, color = colors.onSurfaceVariant)
                     TextButton({ LimitService.testAlert() }) { Text("Test alert") }
                 }
@@ -154,6 +174,41 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                 Toggle("Sound when a limit is reached", chime) {
                     chime = it
                     ToneSettings.limitSound(context, it)
+                }
+            }
+        }
+        item("recovery") {
+            var enabled by remember { mutableStateOf(LimitRecovery.enabled(context)) }
+            var show by rememberSaveable { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Toggle("Keep limits active", enabled) {
+                    enabled = it
+                    LimitRecovery.set(context, it)
+                }
+                Text(if (enabled && !usageAccess) "Allow Usage access to recover missed app switches."
+                    else if (enabled) "Refreshes monitoring after unlock and checks for missed app switches."
+                    else "Extra checks and connection alerts are off.",
+                    style = type.bodySmall, color = colors.onSurfaceVariant)
+                TextButton({ show = !show }) {
+                    Text(if (show) "Hide connection help" else "Connection & battery help")
+                }
+                if (show) {
+                    if (xiaomi) {
+                        OutlinedButton({ openAutostart(context) }, Modifier.fillMaxWidth()) {
+                            Text("Open Background autostart")
+                        }
+                    }
+                    Text("1. In App info → Battery, allow background usage. On POCO, choose No restrictions or Unrestricted for ProBoo if available. This can increase battery use.\n\n2. On POCO or Xiaomi, open Settings → Apps → Permissions → Background autostart if available. Allow ProBoo. Leave Usage access on for missed app switches.\n\n3. Tap Test alert to preview the full screen. Tap Check this rule to test a saved block. After unlocking, monitoring refreshes automatically while Android keeps the service connected.",
+                        style = type.bodySmall)
+                    TextButton({
+                        runCatching {
+                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:${context.packageName}")))
+                        }.onFailure { permissions() }
+                    }) { Text("Open ProBoo app info") }
+                    Text("Android controls Accessibility. With notifications allowed, a periodic check can warn you if the switch stays on but the service disconnects.",
+                        style = type.bodySmall, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }
@@ -230,10 +285,14 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         }
                         Icon(Icons.Rounded.ChevronRight, "Edit ${app.label} limits", tint = colors.onSurfaceVariant)
                     }
-                    Text((info?.let { "${span(it.ms)}  ·  ${it.opens} opens" }
-                        ?: if (usageAccess) "No usage recorded" else "Usage access off") +
-                        "  ·  ${rule.category}", style = type.bodySmall, color = colors.onSurfaceVariant)
-                    if (rule.enabled || rule.focusBlock) Text(rule.status(summary, now),
+                    val activity = when {
+                        rule.enabled && rule.timed() -> "${span(summary.used)} tracked since reset"
+                        info != null -> "Android today · ${span(info.ms)} · ${info.opens} launches"
+                        usageAccess -> "No Android usage recorded"
+                        else -> "Usage access off"
+                    }
+                    Text("$activity  ·  ${rule.category}", style = type.bodySmall, color = colors.onSurfaceVariant)
+                    if (rule.enabled || rule.focusBlock) Text(rule.status(summary, now, focusing),
                         style = type.labelLarge, color = if (active) colors.primary else colors.onSurfaceVariant)
                     if (!rule.enabled && rule.category != "Essential") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,9 +305,17 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                         OutlinedButton({ tryApp = app }) { Text("Check this rule") }
                     }
                     if (rule.enabled && rule.timed()) {
-                        val share=if(rule.counts())summary.opens.toFloat()/rule.openings
-                            else summary.used.toFloat()/(rule.daily*60000)
-                        LinearProgressIndicator(progress={share.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress={rule.progressFraction(summary)},modifier=Modifier.fillMaxWidth())
+                        if (rule.freeHours || rule.window) {
+                            val hours = if (rule.start == rule.end) "All day" else "${time(rule.start)} – ${time(rule.end)}"
+                            val label = if (rule.freeHours) "Free hours" else "Allowed hours"
+                            Text("$label · $hours" + if (rule.freeHours && rule.window) " · Blocked outside" else "",
+                                style = type.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        if (rule.counts()) Text("${rule.openings} × ${span(rule.openingMs)}" +
+                            (if (rule.totals()) " · ${span(rule.daily * 60_000L)} daily cap" else "") +
+                            (if (rule.continues()) " · Continuous" else " · One at a time"),
+                            style = type.bodySmall, color = colors.onSurfaceVariant)
                         Text("Reset ${time(rule.reset)}  ·  ${if(rule.bonusAllowed()) "Reward passes on" else "No bonus access"}",
                             style=type.labelMedium,color=colors.onSurfaceVariant)
                     }
@@ -256,8 +323,9 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
             }
         }
         item("policy") {
-            Text("System controls, calls, keyboards, launchers and ProBoo stay available. " +
-                "Today’s usage comes from Android. Limit counters begin when a rule is active.",
+            Text("System controls, calls, enabled keyboards, launchers and ProBoo stay available. " +
+                "Timed rules show ProBoo usage since reset. One uninterrupted visit can use several openings. " +
+                "Analytics shows Android’s separate calendar-day totals.",
                 style = type.bodySmall, color = colors.onSurfaceVariant)
         }
     }
@@ -268,6 +336,8 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
                 rule.nudgeOnly() -> "Expect a short reminder. A nudge leaves the app open."
                 !rule.enabled || rule.mode == Mode.FOCUS -> "This rule only blocks during an active focus session."
                 !rule.restrictedDay(now) -> "This rule is off today. Edit the active days to change it."
+                rule.guard(now, focusing) != null -> "${rule.guard(now, focusing)}. ProBoo will return you to Home."
+                rule.freeNow(now) -> "Free hours are active. Opening this app uses no openings, minutes or reward passes."
                 rule.mode == Mode.SCHEDULE -> "During blocked hours, ProBoo will return you to Home."
                 else -> "This uses a real visit. Expect a banner and a return to Home when your allowance runs out. If you see neither, check Accessibility and Usage access."
             }) },
@@ -297,17 +367,26 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, permissions: () -> Unit
     )
 }
 
-@Composable private fun AppLimit.status(stats: Totals, now: ZonedDateTime): String {
+@Composable private fun AppLimit.status(stats: Totals, now: ZonedDateTime, focusing: Boolean): String {
+    guard(now, focusing)?.let { return it }
     if (!enabled) return "Focus list only"
     if (mode == Mode.FOCUS) return mode.title
     if (!restrictedDay(now)) return "Off today"
-    if (outside(now)) return "Scheduled block"
     if (mode == Mode.SCHEDULE) return "Allowed now"
-    if (quota(stats) != null) return "Locked  ·  Resets ${time(reset)}"
-    val wait = cooldownLeft(stats, now.ms())
-    if (wait > 0) return "Cooling down  ·  ${span(wait)}"
-    return mode.title + if (counts()) "  ·  ${openings - stats.opens}/$openings left  ·  ${minutes}m each"
-        else "  ·  ${span(daily * 60_000L - stats.used)} left"
+    if (freeNow(now)) return "Free hours active · No time or openings charged"
+    val balance = balance(stats)
+    if (balance.reason != null) return "${balance.text}\nLocked until ${time(reset)}"
+    if (cooldown > 0 && stats.last > 0L) {
+        val remaining by produceState(cooldownLeft(stats, System.currentTimeMillis()), stats.last, cooldown, now) {
+            while (true) {
+                value = cooldownLeft(stats, System.currentTimeMillis())
+                if (value == 0L) break
+                kotlinx.coroutines.delay(minOf(value, 1_000L))
+            }
+        }
+        if (remaining > 0L) return "${balance.text}\nCooling down · ${span(remaining)}"
+    }
+    return balance.text
 }
 
 @Composable
@@ -370,6 +449,11 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                         Toggle("Apply limits", r.enabled) {
                             r = r.copy(enabled = it, focusBlock = if (r.mode == Mode.FOCUS) it else r.focusBlock)
                         }
+                        OutlinedButton({ r = r.blockAllDay() }, Modifier.fillMaxWidth()) {
+                            Text("Block all day")
+                        }
+                        Text("Sets a 24-hour block for every day. Tap Save limit to apply. You can change it here at any time.",
+                            style = type.bodySmall, color = colors.onSurfaceVariant)
                         if (!active) {
                             Text("Enable ProBoo in Accessibility after saving to activate alerts and blocking.",
                                 style = type.bodySmall, color = colors.error)
@@ -407,6 +491,17 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                                     Amount("Minutes per opening", r.minutes, 1..1440) { r = r.copy(minutes = it) }
                                 }
                                 if (r.totals()) Amount("Total minutes", r.daily, 1..1440) { r = r.copy(daily = it) }
+                                if (r.mode == Mode.COMBINED || r.mode == Mode.SESSION) {
+                                    if (r.canContinue()) {
+                                        Toggle("Continue to next opening", r.continuous) { r = r.copy(continuous = it) }
+                                    }
+                                    if (valid) Text(when {
+                                        r.strict -> "Strict lock ends the first timed opening and locks the app until reset."
+                                        r.cooldown > 0 -> "Each opening ends with a cooldown. Set it to 0 to continue automatically."
+                                        !r.continuous -> "Return Home after each opening. Reopen the app to use the next one."
+                                        else -> "Up to ${span(r.allowance(Totals(), false))} without leaving. Every ${span(r.openingMs)} uses an opening and shows a notice. Leaving early spends the current opening."
+                                    }, style = type.bodySmall, color = colors.onSurfaceVariant)
+                                }
                                 Amount("Cooldown in minutes", r.cooldown, 0..1440) { r = r.copy(cooldown = it) }
                                 Amount("Warning in seconds", r.warning, 0..3600) { r = r.copy(warning = it) }
                                 Text("Use 0 to turn off cooldown or warnings. Warnings never exceed half a visit.",
@@ -418,11 +513,27 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                                     }
                                 }
                                 ClockButton("Reset every day", r.reset) { r = r.copy(reset = it) }
-                                Toggle("Set allowed hours", r.window) { r = r.copy(window = it) }
+                                Text("Hours", style = type.titleMedium)
+                                Toggle("Free hours", r.freeHours) { r = r.copy(freeHours = it) }
+                                Text("Use this app during the selected hours even after reaching a limit. Free time uses no openings, minutes or reward passes.",
+                                    style = type.bodySmall, color = colors.onSurfaceVariant)
+                                Toggle("Block outside these hours", r.window) { r = r.copy(window = it) }
+                                Text(when {
+                                    r.freeHours && r.window -> "Unlimited inside the window. Blocked outside it."
+                                    r.freeHours -> "Unlimited inside the window. Normal limits apply outside it."
+                                    r.window -> "Normal limits apply inside the window. Blocked outside it."
+                                    else -> "Normal limits apply all day."
+                                }, style = type.bodyMedium, color = colors.primary)
+                                if (r.focusBlock && r.freeHours) Text("Block during focus still applies during free hours.",
+                                    style = type.bodySmall, color = colors.onSurfaceVariant)
                             }
                             if (r.mode != Mode.FOCUS) {
-                                if (r.mode == Mode.SCHEDULE || r.window) {
-                                    Text(if (r.mode == Mode.SCHEDULE) "Blocked hours" else "Allowed hours",
+                                if (r.mode == Mode.SCHEDULE || r.window || r.freeHours) {
+                                    Text(when {
+                                        r.mode == Mode.SCHEDULE -> "Blocked hours"
+                                        r.freeHours -> "Free hours"
+                                        else -> "Allowed hours"
+                                    },
                                         style = type.titleMedium)
                                     ClockButton("Start", r.start) { r = r.copy(start = it) }
                                     ClockButton("End", r.end) { r = r.copy(end = it) }
@@ -456,6 +567,7 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                                 enabled = enabled,
                                 focusBlock = !essential && (r.focusBlock || (enabled && r.mode == Mode.FOCUS)),
                                 window = r.timed() && r.window,
+                                freeHours = r.timed() && r.freeHours,
                                 openings = r.openings.takeIf { it in 1..999 } ?: initial.openings,
                                 minutes = r.minutes.takeIf { it in 1..1440 } ?: initial.minutes,
                                 daily = r.daily.takeIf { it in 1..1440 } ?: initial.daily,

@@ -137,7 +137,7 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                     Column(Modifier.fillMaxWidth().glass().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Alerts", style = MaterialTheme.typography.titleMedium, color = cs.primary)
-                        Small("Each enabled alert fires 5 minutes early and again at its scheduled time. Complete the task to cancel both.")
+                        Small("Five minutes before, you get a notification only. The alarm rings and requests full screen at the scheduled time if enabled.")
                     }
                     Toggle("Enable reminder", draft.reminder != null) {
                         model.draft = draft.copy(reminder = if (it) ReminderEntity(t.id, t.due) else null)
@@ -265,9 +265,9 @@ private fun AlertSchedule(time: Long, early: Boolean, delivered: Boolean, issue:
         issue != null -> issue
         delivered -> "Delivered"
         snoozed -> "Snoozed · only the next ring is pending"
-        early -> "Early alert delivered"
-        time - LEAD <= System.currentTimeMillis() -> "The early alert time has passed."
-        else -> "Early alert · ${(time - LEAD).label()}"
+        early -> "Advance notification sent"
+        time - LEAD <= System.currentTimeMillis() -> "The advance notification time has passed."
+        else -> "Notification only · ${(time - LEAD).label()}"
     })
 }
 

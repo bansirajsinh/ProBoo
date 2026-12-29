@@ -1,5 +1,6 @@
 package com.proboo.app
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
@@ -40,6 +41,27 @@ class NavigationTest {
         }
         waitFor("Screen time")
         snapshot("Home")
+        ui.onNodeWithText("Routine library").assertIsDisplayed()
+        tap("Routine library")
+        waitFor("Work from home")
+        goBack()
+        waitFor("Screen time")
+        // Leave Tasks through an external shortcut while its library is open.
+        // The next Tasks tap must return to the task filters, not the library.
+        tap("Tasks")
+        tap("Routine library")
+        waitFor("Work from home")
+        ui.runOnUiThread {
+            val activity = ui.activity
+            activity.startActivity(Intent(activity, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("route", "home"))
+        }
+        waitFor("Screen time")
+        tap("Tasks")
+        waitFor("Tomorrow")
+        ui.onNodeWithText("Tomorrow").assertIsDisplayed()
+        tap("Home")
+        waitFor("Screen time")
         for(label in listOf("App limits","Focus","Tasks","Analytics","Home")) {
             tap(label)
             ui.waitForIdle()
@@ -51,9 +73,27 @@ class NavigationTest {
         tap("Manage")
         waitFor("Today's routine")
         snapshot("Habits")
+        tap("Routine library")
+        waitFor("Work from home")
+        snapshot("Library")
+        tap("Add habit · Wake up at a consistent time")
+        waitFor("New habit")
+        ui.onNode(hasSetTextAction() and hasText("Wake up at a consistent time")).assertExists()
+        ui.onNode(hasSetTextAction() and hasText("Open the curtains", substring = true)).assertExists()
+        tap("Cancel")
+        tap("Tasks")
+        tap("Add task · Wake up at a consistent time")
+        waitFor("New task")
+        ui.onNode(hasSetTextAction() and hasText("Wake up at a consistent time")).assertExists()
+        ui.onNode(hasSetTextAction() and hasText("Open the curtains", substring = true)).assertExists()
+        tap("Cancel")
+        goBack()
         goBack()
         goBack()
         tap("Settings")
+        tap("App limits troubleshooting")
+        waitFor("1. Background process limit → Standard limit")
+        tap("App limits troubleshooting")
         tap("Edit profile")
         waitFor("Your profile")
         snapshot("Profile")
@@ -61,6 +101,9 @@ class NavigationTest {
         tap("Permission centre")
         waitFor("App limits")
         snapshot("Access")
+        tap("App limits troubleshooting")
+        waitFor("3. Wait for debugger → Off")
+        tap("App limits troubleshooting")
         ui.runOnUiThread {ui.activity.onBackPressedDispatcher.onBackPressed()}
         waitFor("Your space")
         tap("Light")

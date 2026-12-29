@@ -128,6 +128,7 @@ fun HabitScreen(vm: MainModel, open: (String) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text("Plan tomorrow")
                 }
+                LibraryButton { open("library") }
                 HabitPermissionHint(vm, routine.alerts.any { it.remind }, routine.alerts.any { it.ring }, open)
             }
         }
@@ -151,6 +152,7 @@ fun HabitScreen(vm: MainModel, open: (String) -> Unit) {
                     IconButton({ editId = habit.id }) { Icon(Icons.Rounded.Edit, "Edit ${habit.name}") }
                     IconButton({ delete = habit }) { Icon(Icons.Rounded.DeleteOutline, "Delete ${habit.name}") }
                 }
+                if (habit.description.isNotBlank()) Hint(habit.description)
                 if (alert.remind || alert.ring) {
                     val flags = listOfNotNull("Notify".takeIf { alert.remind }, "Ring".takeIf { alert.ring })
                     val timing = if (alert.minute != null) "Daily at ${habitTime(alert.minute)}" else "On planned days"
@@ -207,13 +209,14 @@ private fun HabitSwitch(text: String, selected: Boolean, action: (Boolean) -> Un
 @Composable
 internal fun HabitEditor(
     vm: MainModel, habit: Habit?, alert: HabitAlert?, open: (String) -> Unit,
-    dailyDefault: Boolean = true, close: () -> Unit
+    dailyDefault: Boolean = true, idea: RoutineIdea? = null, saved: () -> Unit = {}, close: () -> Unit
 ) {
     val context = LocalContext.current
-    var name by rememberSaveable { mutableStateOf(habit?.name.orEmpty()) }
-    var period by rememberSaveable { mutableStateOf(habit?.period ?: "Morning") }
+    var name by rememberSaveable { mutableStateOf(habit?.name ?: idea?.name.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(habit?.description ?: idea?.description.orEmpty()) }
+    var period by rememberSaveable { mutableStateOf(habit?.period ?: idea?.period ?: "Morning") }
     var daily by rememberSaveable { mutableStateOf(if (habit == null) dailyDefault else alert?.minute != null) }
-    var minute by rememberSaveable { mutableIntStateOf(alert?.minute ?: 540) }
+    var minute by rememberSaveable { mutableIntStateOf(alert?.minute ?: idea?.minute ?: 540) }
     var notification by rememberSaveable { mutableStateOf(alert?.remind ?: true) }
     var ring by rememberSaveable { mutableStateOf(alert?.ring ?: false) }
     var saving by remember { mutableStateOf(false) }
@@ -225,11 +228,13 @@ internal fun HabitEditor(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it.take(64) }, Modifier.fillMaxWidth(),
                     label = { Text("Habit name") }, singleLine = true)
+                OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(),
+                    label = { Text("Description") }, minLines = 2, maxLines = 5)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Morning", "Anytime", "Evening").forEach { label ->
                         FilterChip(period == label, {
                             period = label
-                            if (habit == null) minute = when (label) {
+                            if (habit == null && idea == null) minute = when (label) {
                                 "Morning" -> 540
                                 "Evening" -> 1080
                                 else -> 720
@@ -248,7 +253,7 @@ internal fun HabitEditor(
                     else "Use the calendar to set individual days. Alerts need a planned time.")
                 HabitSwitch("Send notification", notification) { notification = it }
                 HabitSwitch("Ringing alarm", ring) { ring = it }
-                if (notification || ring) Hint("Alerts run five minutes before and at the planned time.")
+                if (notification || ring) Hint("Five minutes before, you get a notification only. At the planned time, the alarm rings if enabled.")
                 if (ring) Hint("Uses the alarm sound from Settings.")
                 HabitPermissionHint(vm, notification, ring, open)
                 issue?.let { Text(it, color = colors.error) }
@@ -258,8 +263,9 @@ internal fun HabitEditor(
             saving = true
             scope.launch {
                 try {
-                    val value = Habit(habit?.id ?: 0, name.trim(), period)
+                    val value = Habit(habit?.id ?: 0, name.trim(), period, description.trim())
                     if (vm.habitActions().save(value, minute.takeIf { daily }, notification, ring)) {
+                        saved()
                         close()
                     } else issue = "This name is already used in that routine."
                 } catch (e: CancellationException) {
