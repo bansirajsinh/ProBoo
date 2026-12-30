@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.*
 
 private val Context.settings by preferencesDataStore("preferences")
 data class Profile(val name: String = "", val goal: Int = 240, val focus: Int = 60,
-                   val theme: String = "Dark", val ready: Boolean = false,
+                   val ready: Boolean = false,
                    val role:String="",val place:String="",val mission:String="")
 data class Access(val usage: Boolean, val alerts: Boolean, val alarms: Boolean, val full: Boolean)
 fun Context.permissions(): Access {
@@ -65,7 +65,7 @@ class MainModel @Inject constructor(
     val access = MutableStateFlow(context.permissions())
     val profile = context.settings.data.map {
         Profile(it[stringPreferencesKey("name")].orEmpty(), it[intPreferencesKey("goal")] ?: 240,
-            it[intPreferencesKey("focus")] ?: 60, it[stringPreferencesKey("theme")] ?: "Dark",
+            it[intPreferencesKey("focus")] ?: 60,
             it[booleanPreferencesKey("ready")] ?: false,
             it[stringPreferencesKey("role")].orEmpty(),it[stringPreferencesKey("place")].orEmpty(),
             it[stringPreferencesKey("mission")].orEmpty())
@@ -93,7 +93,7 @@ class MainModel @Inject constructor(
             it[stringPreferencesKey("mission")] = p.mission
             it[intPreferencesKey("goal")] = p.goal.coerceIn(1,1440)
             it[intPreferencesKey("focus")] = p.focus.coerceIn(1,1440)
-            it[stringPreferencesKey("theme")] = p.theme
+            it.remove(stringPreferencesKey("theme"))
             it[booleanPreferencesKey("ready")] = p.ready
         }
         message.value=confirmation
@@ -101,6 +101,7 @@ class MainModel @Inject constructor(
 
     fun refresh() {
         access.value = context.permissions()
+        runAction { DailyMotivation.ensureDefault(context) }
         runAction { limits.refresh() }
         runAction { history.refresh() }
         runAction { tasks.restore() }

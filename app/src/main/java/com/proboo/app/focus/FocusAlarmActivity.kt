@@ -55,7 +55,7 @@ class FocusAlarmActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            ProTheme("Dark") {
+            ProTheme {
                 val id = requested
                 var session by remember(id) { mutableStateOf<FocusSession?>(null) }
                 var ready by remember(id) { mutableStateOf(false) }

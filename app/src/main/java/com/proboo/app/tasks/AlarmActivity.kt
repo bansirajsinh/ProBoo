@@ -57,7 +57,7 @@ class AlarmActivity : ComponentActivity() {
             if (current == null) {
                 LaunchedEffect(Unit) { finish() }
             } else {
-                ProTheme("Dark") {
+                ProTheme {
                     AlarmView(repo, current, queue.size)
                 }
             }

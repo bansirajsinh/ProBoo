@@ -110,6 +110,7 @@ class LimitService : AccessibilityService() {
         private val power by lazy { getSystemService(PowerManager::class.java) }
         private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
         private val windows = Windows()
+        private val banners = VisitBanners()
         private val tip get() = windows.top
         private val interrupted get() = windows.interrupted
         private var started = false
@@ -205,6 +206,7 @@ class LimitService : AccessibilityService() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> {
+                        banners.end()
                         safetyCheck?.cancel()
                         clearWindow()
                     }
@@ -530,20 +532,21 @@ class LimitService : AccessibilityService() {
             if (!restored) recover(event, now)
             val pkg = event.pkg
             if (foreground != pkg) {
-                val active = visit
-                if (active != null && pkg != null && pkg == launcher && !event.timer && started) {
+                val previous = foreground
+                if (previous != null && rule != null && pkg != null && pkg == launcher && !event.timer && started) {
                     // Let a transient launcher frame settle. Home and other app
                     // exits still close at the original event timestamp.
                     if (windows.owns(pkg, event.serial)) {
                         delay((event.tick + 750L - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
                     }
-                    if (started && unlocked() && windows.briefLauncherReturn(active.pkg, event.serial,
+                    if (started && unlocked() && windows.briefLauncherReturn(previous, event.serial,
                             lastTransition - event.tick)) return
                 }
                 deadlines.clear()
                 close(event)
                 rule = null
                 foreground = pkg
+                banners.foreground(pkg, event.tick)
                 report(null)
             }
             if (pkg == null) return
@@ -604,14 +607,16 @@ class LimitService : AccessibilityService() {
                         val detail = "Free hours $until · No openings or minutes used"
                         if (current(event)) {
                             lastCheck.value = "$label · $detail"
-                            bubble.show(label, detail)
+                            if (banners.first(r, BannerKind.FREE) && AlertOption.FREE.enabled(this@LimitService))
+                                bubble.show(label, detail)
                         }
                     }
                 } else if (first && r.nudgeOnly()) {
                     val label = repo.label(pkg)
                     if (current(event)) {
                         lastCheck.value = "$label · Nudge only. Enable Apply limits to block."
-                        bubble.show(label, "What did you want to do here?  ·  Nudge only")
+                        if (banners.first(r, BannerKind.NUDGE) && AlertOption.OPEN.enabled(this@LimitService))
+                            bubble.show(label, "What did you want to do here?  ·  Nudge only")
                     }
                 } else if (first && current(event)) {
                     val label = repo.label(pkg)
@@ -659,7 +664,9 @@ class LimitService : AccessibilityService() {
                 val label = repo.label(pkg)
                 if (current(event)) {
                     lastCheck.value = "$label · $n"
-                    bubble.show(label, "$n\n${span(newVisit.budget)} available now")
+                    val kind = if (newVisit.bonus) BannerKind.REWARD else BannerKind.TIMED
+                    if (banners.first(r, kind) && AlertOption.OPEN.enabled(this@LimitService))
+                        bubble.show(label, "$n\n${span(newVisit.budget)} available now")
                 }
             }
             val row = visit ?: return
@@ -682,6 +689,10 @@ class LimitService : AccessibilityService() {
                 dao.update(checkpoint)
                 visit = checkpoint
             }
+            val before = minOf(r.warning * 1000L, row.budget / 2)
+            val intervalDue = progress.crossed && AlertOption.INTERVAL.enabled(this@LimitService)
+            val banner = progressBanner(intervalDue,
+                !warned && left <= before && AlertOption.WARNING.enabled(this@LimitService))
             if (progress.crossed && current(event)) {
                 val label = repo.label(pkg)
                 val totals = dao.total(pkg, row.bucket) ?: Totals(opens = progress.charged, used = spent)
@@ -689,17 +700,21 @@ class LimitService : AccessibilityService() {
                 val detail = r.balance(totals).text
                 if (current(event)) {
                     lastCheck.value = "$title · $detail"
-                    bubble.show(title, "$detail\n${span(left)} left now")
-                    val remaining = row.budget - row.measured(SystemClock.elapsedRealtime())
-                    if (remaining > 0L) LimitMilestone.post(this@LimitService, pkg, title,
-                        detail, currentMs = remaining)
+                    if (intervalDue) {
+                        // A coincident warning owns the banner. Update the shade balance only once.
+                        if (banner == ProgressBanner.INTERVAL) bubble.show(title, "$detail\n${span(left)} left now")
+                        val remaining = row.budget - row.measured(SystemClock.elapsedRealtime())
+                        if (remaining > 0L) LimitMilestone.post(this@LimitService, pkg, title,
+                            detail, currentMs = remaining)
+                    }
                 }
             }
-            val before = minOf(r.warning * 1000L, row.budget / 2)
             if (!warned && left <= before && current(event)) {
                 warned = true
-                val label = repo.label(pkg)
-                if (current(event)) bubble.show("${span(left)} remaining", "$label  ·  Finish what you’re doing.")
+                if (banner == ProgressBanner.WARNING) {
+                    val label = repo.label(pkg)
+                    if (current(event)) bubble.show("${span(left)} remaining", "$label  ·  Finish what you’re doing.")
+                }
             }
             val deadline = if (warned || before <= 0) left else (left - before).coerceAtLeast(1)
             wake(event, minOf(deadline, progress.nextBoundary, boundary, 30_000L))
@@ -735,6 +750,7 @@ class LimitService : AccessibilityService() {
             lastCheck.value = "$label · ${refusal.reason} · " + if (done) "Home requested" else "Home declined"
             if (done) {
                 if (windows.returnedHome(pkg, event.serial)) {
+                    banners.end()
                     observedAt = requestedAt
                     justClosed = pkg
                     closedAt = SystemClock.elapsedRealtime()

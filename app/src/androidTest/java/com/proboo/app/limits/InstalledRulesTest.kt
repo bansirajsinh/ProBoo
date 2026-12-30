@@ -75,6 +75,15 @@ class InstalledRulesTest {
                         "com.google.android.youtube" -> repo.save(r.copy(openings = 5, minutes = 5, daily = 25))
                     }
                 }
+                if (mode == "alerts") {
+                    when (app.pkg) {
+                        "com.android.chrome" -> repo.save(AppLimit(app.pkg, enabled = true,
+                            freeHours = true, window = true, start = 0, end = 0))
+                        "com.google.android.deskclock" -> repo.save(AppLimit(app.pkg, enabled = true,
+                            openings = 2, minutes = 1, daily = 2, warning = 10, rewards = false))
+                        "com.google.android.youtube" -> repo.save(AppLimit(app.pkg).blockAllDay())
+                    }
+                }
                 if (mode == "video" && app.pkg == "com.google.android.youtube") {
                     repo.save(AppLimit(app.pkg, category = "Entertainment", enabled = true,
                         openings = 5, minutes = 5, daily = 25, rewards = false))

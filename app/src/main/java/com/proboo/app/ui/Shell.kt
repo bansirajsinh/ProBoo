@@ -196,21 +196,18 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
 private fun FloatingTabs(active: Tab, open:(String)->Unit) {
     val haptic=LocalHapticFeedback.current
     val scale=LocalDensity.current.fontScale
-    val dark=colors.background.luminance()<.5f
-    val glass=if(dark) listOf(Color(0x66348491),Color(0x78172841),Color(0x7846346D))
-        else listOf(Color(0xCAFFFFFF),Color(0x97E8F8FF),Color(0xCAB9E8EF))
-    val rim=Brush.linearGradient(if(dark)listOf(Color(0x9AE4FFF9),Color(0x287EDACC),
-        Color(0x4CDAF5FF),Color(0x81CBB1FF)) else listOf(Color.White,Color(0x8525817F),Color.White))
-    val accent=if(dark)Color(0xFFD4FFBD) else Color(0xFF004D39)
-    val fg=if(dark)Color(0xFFF0F7FF) else Color(0xFF173A42)
-    val line=if(dark)Color(0x663AFAE1) else Color.White
-    val selected=if(dark)listOf(Color(0x7857BEC1),Color(0x4D589B75))
-        else listOf(Color(0xCC8CE2CE),Color(0x82B1E9C8))
+    val glass=listOf(Color(0x9D283461),Color(0xD3030513),Color(0x9F241B4B))
+    val rim=Brush.linearGradient(listOf(Color(0xA6E4EFFF),Color(0x28B6D8FF),
+        Color(0x4CDAF5FF),Color(0x81CBB1FF)))
+    val accent=Color(0xFFD4FFBD)
+    val fg=Color(0xFFF0F7FF)
+    val line=Color(0x9693A4ED)
+    val selected=listOf(Color(0x926378B6),Color(0x54243869))
     val short=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 490.dp }
     BoxWithConstraints(Modifier.padding(horizontal=14.dp,vertical=7.dp)
         .widthIn(max=520.dp).fillMaxWidth()
         .shadow(12.dp,CircleShape,clip=false,ambientColor=Color(0x441D5446),spotColor=Color(0x55041720))
-        .clip(CircleShape).background(Brush.linearGradient(glass))
+        .clip(CircleShape).background(Brush.linearGradient(glass)).waterReflection()
         .drawWithCache {
             val shine=Brush.verticalGradient(listOf(Color.White.copy(.16f),Color.Transparent,Color.Transparent,Color.White.copy(.06f)))
             val streak=Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(.5f),Color.Transparent))

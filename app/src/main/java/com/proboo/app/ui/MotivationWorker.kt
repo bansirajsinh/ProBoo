@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -42,19 +43,51 @@ internal object DailyMotivation {
         ReminderWindow.entries.firstOrNull { it.name == data[windowKey] }
     }
 
+    private const val OFF = "OFF"
+    private var initialized = false
+
+    suspend fun ensureDefault(context: Context) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (initialized) return@withLock
+            val existed = context.preferencesDataStoreFile("daily_motivation").exists()
+            val prefs = context.motivationData.data.first()
+            val selection = initialMotivation(prefs[windowKey], existed || prefs[lastDay] != null)
+            if (prefs[windowKey] == null) {
+                context.motivationData.edit { it[windowKey] = selection?.name ?: OFF }
+            }
+            if (selection != null) {
+                val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+                // The preference is on even before Android grants notifications.
+                // Retry on return from Settings without requesting permission here.
+                if (!manager.areNotificationsEnabled()) return@withLock
+                createChannel(manager)
+                if (manager.getNotificationChannel(CHANNEL)?.importance == 0) return@withLock
+                val request = PeriodicWorkRequestBuilder<MotivationWorker>(2, TimeUnit.HOURS)
+                    .setInitialDelay(selection.delay(ZonedDateTime.now()), TimeUnit.MILLISECONDS).build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    WORK, ExistingPeriodicWorkPolicy.KEEP, request).result.get()
+            }
+            initialized = true
+        }
+    }
+
+    private fun createChannel(manager: NotificationManager) {
+        manager.createNotificationChannel(NotificationChannel(
+            CHANNEL, "Daily motivation", NotificationManager.IMPORTANCE_LOW
+        ).apply { description = "One quiet daily reminder during the selected time window." })
+    }
+
     suspend fun schedule(context: Context, value: ReminderWindow?) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val wm = WorkManager.getInstance(context)
             val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
             if (value == null) {
                 // Store opt-out first so even an already-started worker sees it.
-                context.motivationData.edit { it.remove(windowKey) }
+                context.motivationData.edit { it[windowKey] = OFF }
                 manager.cancel(CHANNEL, ID)
                 wm.cancelUniqueWork(WORK).result.get()
             } else {
-                manager.createNotificationChannel(NotificationChannel(
-                    CHANNEL, "Daily motivation", NotificationManager.IMPORTANCE_LOW
-                ).apply { description = "An optional daily reminder to take a deliberate break from scrolling." })
+                createChannel(manager)
                 check(manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != 0)
                 val request = PeriodicWorkRequestBuilder<MotivationWorker>(2, TimeUnit.HOURS)
                     .setInitialDelay(value.delay(ZonedDateTime.now()), TimeUnit.MILLISECONDS).build()
@@ -67,10 +100,9 @@ internal object DailyMotivation {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun deliver(context: Context) = mutex.withLock {
+    suspend fun deliver(context: Context, now: ZonedDateTime = ZonedDateTime.now()) = mutex.withLock {
         val prefs = context.motivationData.data.first()
         val window = ReminderWindow.entries.firstOrNull { it.name == prefs[windowKey] } ?: return@withLock
-        val now = ZonedDateTime.now()
         val day = now.toLocalDate()
         if (!window.includes(now) || prefs[lastDay] == day.toEpochDay()) return@withLock
         val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))

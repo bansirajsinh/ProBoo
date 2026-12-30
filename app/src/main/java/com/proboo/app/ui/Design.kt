@@ -29,23 +29,12 @@ private val night = darkColorScheme(
     onPrimaryContainer=Color(0xFFC9FFAA), secondary=Color(0xFF72D6C9), onSecondary=Color(0xFF042D29),
     secondaryContainer=Color(0xFF263A32), onSecondaryContainer=Color(0xFFB8F993),
     tertiary=Color(0xFFA99BFF), error=Color(0xFFFF8989),
-    background=Color(0xFF0B1014), onBackground=Color(0xFFF5F7FA),
-    surface=Color(0xFF141C22), onSurface=Color(0xFFF5F7FA), surfaceVariant=Color(0xFF1C262E),
-    onSurfaceVariant=Color(0xFFADBBC6), outline=Color(0xFF75818B), outlineVariant=Color(0xFF303E46),
-    surfaceContainerLowest=Color(0xFF0B1014), surfaceContainerLow=Color(0xFF141C22),
-    surfaceContainer=Color(0xFF192229), surfaceContainerHigh=Color(0xFF1C262E),
-    surfaceContainerHighest=Color(0xFF243039)
-)
-private val day = lightColorScheme(
-    primary=Color(0xFF176B50), onPrimary=Color.White, primaryContainer=Color(0xFFD4F4DF),
-    onPrimaryContainer=Color(0xFF093822), secondary=Color(0xFF087F78),
-    secondaryContainer=Color(0xFFD5F2E4), onSecondaryContainer=Color(0xFF11583F),
-    tertiary=Color(0xFF6756D6), background=Color(0xFFF5F7F5), onBackground=Color(0xFF14251F),
-    surface=Color.White, onSurface=Color(0xFF14251F), surfaceVariant=Color(0xFFE8EFEB),
-    onSurfaceVariant=Color(0xFF53645D), outlineVariant=Color(0xFFD0DCD5),
-    surfaceContainerLowest=Color.White, surfaceContainerLow=Color.White,
-    surfaceContainer=Color(0xFFEFF4F1), surfaceContainerHigh=Color(0xFFEAF1ED),
-    surfaceContainerHighest=Color(0xFFE2ECE6)
+    background=Color(0xFF02050B), onBackground=Color(0xFFF5F7FA),
+    surface=Color(0xFF080F18), onSurface=Color(0xFFF5F7FA), surfaceVariant=Color(0xFF101D29),
+    onSurfaceVariant=Color(0xFFB4C7D5), outline=Color(0xFF75818B), outlineVariant=Color(0xFF303E46),
+    surfaceContainerLowest=Color(0xFF02050B), surfaceContainerLow=Color(0xFF080F18),
+    surfaceContainer=Color(0xFF0E1723), surfaceContainerHigh=Color(0xFF101D29),
+    surfaceContainerHighest=Color(0xFF152334)
 )
 @OptIn(ExperimentalTextApi::class)
 private val manrope = FontFamily(listOf(400,500,600,700,800).map {
@@ -53,7 +42,14 @@ private val manrope = FontFamily(listOf(400,500,600,700,800).map {
 })
 private fun style(size: Int, height: Int, weight: Int) = TextStyle(
     fontFamily=manrope,fontSize=size.sp, lineHeight=height.sp,fontWeight=FontWeight(weight),
-    letterSpacing=(if (size >= 22) -0.7 else 0.0).sp
+    letterSpacing=when {
+        size >= 36 -> (-1).sp
+        size >= 22 -> (-.6).sp
+        size >= 17 -> (-.2).sp
+        size <= 12 -> .16.sp
+        else -> 0.sp
+    },
+    fontFeatureSettings = if (size >= 21) "tnum" else null
 )
 private val type = Typography(
     displayLarge=style(54,62,800), displayMedium=style(44,52,800),displaySmall=style(36,44,800),
@@ -63,74 +59,67 @@ private val type = Typography(
     labelLarge=style(14,20,700),labelMedium=style(12,17,700),labelSmall=style(11,16,700)
 )
 @Composable
-fun ProTheme(theme: String, content: @Composable () -> Unit) {
-    val dark = theme == "Dark" || (theme == "System" && isSystemInDarkTheme())
+fun ProTheme(content: @Composable () -> Unit) {
     val view = LocalView.current
     SideEffect {
         val activity = view.context as? Activity
         if (activity != null) WindowCompat.getInsetsController(activity.window, view).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
     }
-    val target = if (dark) night else day
-    val bg by animateColorAsState(target.background, tween(210))
-    val card by animateColorAsState(target.surface, tween(210))
-    MaterialTheme(colorScheme=target.copy(background=bg, surface=card), typography=type,
+    MaterialTheme(colorScheme = night, typography = type,
         shapes=Shapes(medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(22.dp)),content=content)
 }
 val colors @Composable get() = MaterialTheme.colorScheme
 val fonts @Composable get() = MaterialTheme.typography
 val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
 
-// Fixed light sources and translucent surfaces keep rendering independent of backdrop blur support.
-@Composable fun Modifier.aurora(): Modifier {
-    val bg=colors.background
-    val nightMode=bg.luminance()<.5f
-    val green=if(nightMode)Color(0xFF187568) else Color(0xFF91E9C4)
-    val blue=if(nightMode)Color(0xFF284373) else Color(0xFFACDCF7)
-    val violet=if(nightMode)Color(0xFF6546A1) else Color(0xFFC4BAFF)
-    val sea=if(nightMode)Color(0xFF117C8B) else Color(0xFF7DE5E4)
+fun Modifier.aurora(): Modifier = drawWithCache {
+    val dst = IntSize(size.width.toInt(), size.height.toInt())
+    val image = DropletBackdrop.render(dst.width, dst.height).asImageBitmap()
+    onDrawBehind {
+        drawImage(image, dstSize = dst, filterQuality = FilterQuality.Low)
+    }
+}
+
+/** A shallow curved reflection follows the upper edge. Keep the middle clear for text. */
+internal fun Modifier.waterReflection(): Modifier {
     return drawWithCache {
-        // Only the soft background is downsampled. Rasterize its five gradients
-        // once per size/theme so scrolling and crossfades need one texture draw.
-        val scale = minOf(.25f, 512f / size.maxDimension.coerceAtLeast(1f))
-        val w = (size.width * scale).toInt().coerceAtLeast(1)
-        val h = (size.height * scale).toInt().coerceAtLeast(1)
-        val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawColor(bg.toArgb())
-        val paint = android.graphics.Paint()
-        fun light(x: Float, y: Float, radius: Float, tint: Color, opacity: Float, middle: Float? = null) {
-            val stops = if (middle == null) listOf(opacity, 0f) else listOf(opacity, middle, 0f)
-            paint.shader = android.graphics.RadialGradient(w * x, h * y, w * radius,
-                stops.map { tint.copy(alpha = it).toArgb() }.toIntArray(), null,
-                android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawPaint(paint)
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        val depth = minOf(42.dp.toPx(), h * .36f)
+        val glint = Path().apply {
+            moveTo(0f, depth * .68f)
+            cubicTo(w * .21f, depth * 1.14f, w * .52f, -depth * .36f, w, depth * .22f)
         }
-        light(.04f, .05f, .85f, green, .68f)
-        light(1.06f, .56f, .92f, blue, .66f)
-        light(.93f, .12f, .51f, blue, .38f)
-        light(.91f, .94f, .58f, violet, .72f, .21f)
-        light(.17f, .96f, .50f, sea, .66f)
-        val image = bitmap.asImageBitmap()
-        val destination = IntSize(size.width.toInt(), size.height.toInt())
+        val reflection = Path().apply {
+            addPath(glint)
+            lineTo(w, 0f)
+            lineTo(0f, 0f)
+            close()
+        }
+        val surface = Brush.linearGradient(listOf(Color(0x24DEFFFF), Color(0x08CCEDFF),
+            Color.Transparent, Color(0x15C6C5FF)), end = Offset(w, depth))
+        val filament = Brush.horizontalGradient(listOf(Color.Transparent, Color(0x31B4EDFF),
+            Color.Transparent, Color.Transparent, Color(0x21BAD6FF)))
+        val rim = Brush.radialGradient(listOf(Color(0x2863DDFF), Color.Transparent),
+            center = Offset(w * .86f, h + depth * .8f), radius = depth * 2.25f)
+        val thickness = .7.dp.toPx()
         onDrawBehind {
-            drawImage(image, srcOffset = IntOffset.Zero, srcSize = IntSize(w, h),
-                dstSize = destination, filterQuality = FilterQuality.Low)
+            drawRect(rim)
+            drawPath(reflection, surface)
+            drawPath(glint, filament, style = Stroke(width = thickness))
         }
     }
 }
 
 @Composable fun Modifier.glass(): Modifier {
-    val dark=colors.background.luminance()<.5f
     val shape=RoundedCornerShape(24.dp)
-    val glaze=if(dark)listOf(Color(0x8143545E),Color(0x8A15222D),Color(0x76243246))
-        else listOf(Color(0xE6FFFFFF),Color(0x90FFFFFF),Color(0xBFFBFFFD))
-    val edge=if(dark) listOf(Color(0x6ADAF9FF),Color(0x10E6FFFF),Color(0x437AC4C1))
-        else listOf(Color.White,Color(0x7782B7A4),Color.White)
-    return clip(shape).background(Brush.linearGradient(glaze)).drawWithCache {
-        val frost=Brush.verticalGradient(listOf(Color.White.copy(if(dark).065f else .32f),Color.Transparent),
+    val glaze=listOf(Color(0x413D4969), Color(0x70030613), Color(0x371C2451))
+    val edge=listOf(Color(0x87E3ECFF), Color(0x17B5D2FF), Color(0x57929FD7))
+    return clip(shape).background(Brush.linearGradient(glaze)).waterReflection().drawWithCache {
+        val frost=Brush.verticalGradient(listOf(Color.White.copy(.065f),Color.Transparent),
             endY=minOf(size.height,42.dp.toPx()))
         val shine=Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(.46f),Color.Transparent))
         onDrawBehind {

@@ -3,6 +3,10 @@ package com.proboo.app.tasks
 import androidx.test.platform.app.InstrumentationRegistry
 import com.proboo.app.data.*
 import com.proboo.app.ui.permissions
+import com.proboo.app.ui.DailyMotivation
+import com.proboo.app.ui.ReminderWindow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -18,7 +22,33 @@ class DeviceAlarmTest {
         assertEquals(manager.areNotificationsEnabled(), access.alerts)
         if (android.os.Build.VERSION.SDK_INT >= 34) assertEquals(manager.canUseFullScreenIntent(), access.full)
         val kind = InstrumentationRegistry.getArguments().getString("alarmProbe") ?: return
-        require(android.os.Build.MODEL.contains("sdk", true) && kind in listOf("task","habit","focus","break","pair"))
+        require(android.os.Build.MODEL.contains("sdk", true) && kind in listOf("task","habit","focus","break","pair","quote","optout"))
+        if (kind == "quote" || kind == "optout") {
+            check(access.alerts)
+            runBlocking {
+                DailyMotivation.ensureDefault(ctx)
+                if (kind == "optout") {
+                    assertNull(DailyMotivation.setting(ctx).first())
+                    DailyMotivation.schedule(ctx, ReminderWindow.MORNING)
+                    return@runBlocking
+                }
+                assertEquals(ReminderWindow.MORNING, DailyMotivation.setting(ctx).first())
+                val morning = java.time.ZonedDateTime.now().withHour(8).withMinute(15)
+                fun count() = manager.activeNotifications.count { it.tag == DailyMotivation.CHANNEL }
+                DailyMotivation.deliver(ctx, morning.withHour(5))
+                assertEquals(0, count())
+                DailyMotivation.deliver(ctx, morning)
+                delay(1200)
+                assertEquals(1, count())
+                manager.cancel(DailyMotivation.CHANNEL, 12031)
+                delay(800)
+                DailyMotivation.deliver(ctx, morning.plusHours(1))
+                delay(800)
+                assertEquals(0, count())
+                DailyMotivation.schedule(ctx, null)
+            }
+            return
+        }
         check(access.alarms && access.alerts && access.full) { "Review the emulator's alarm permissions" }
         val app = EntryPointAccessors.fromApplication(ctx, HabitEntry::class.java)
         val tasks = app.tasks()

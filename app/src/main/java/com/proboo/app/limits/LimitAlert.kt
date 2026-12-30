@@ -2,11 +2,12 @@ package com.proboo.app.limits
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import com.proboo.app.ui.DropletBackdrop
 import android.os.Handler
 import android.os.Looper
 import android.os.Build
@@ -52,6 +53,11 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         private set
     private val hide = Runnable { dismiss() }
     private val Int.dp get() = (this * service.resources.displayMetrics.density).toInt()
+
+    private val displayFont by lazy {
+        runCatching { Typeface.create(service.resources.getFont(com.proboo.app.R.font.manrope), 800, false) }
+            .getOrDefault(Typeface.DEFAULT_BOLD)
+    }
 
     private class Banner(context: Context) : LinearLayout(context) {
         override fun getAccessibilityClassName(): CharSequence = Banner::class.java.name
@@ -102,14 +108,11 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         dismiss()
         val expanded = kind.fullScreen
         blocked = kind == LimitNotice.BLOCK
-        val dark = expanded || service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
-        val tint = Color.parseColor(if (dark) "#A8F078" else "#176B50")
-        val ink = Color.parseColor(if (dark) "#F5F7FA" else "#14251F")
+        val tint = Color.parseColor("#A8F078")
+        val ink = Color.parseColor("#F5F7FA")
         val glass = when {
-            expanded -> intArrayOf(0x92476F79.toInt(), 0xAA10283A.toInt(), 0x92544582.toInt())
-            dark -> intArrayOf(0xEE325960.toInt(), 0xF2182439.toInt())
-            else -> intArrayOf(0xF0E1FFF7.toInt(), 0xF9F5F3FF.toInt())
+            expanded -> intArrayOf(0x73608194.toInt(), 0x8A030C1B.toInt(), 0x6D352765.toInt())
+            else -> intArrayOf(0xEC173640.toInt(), 0xF3080D20.toInt())
         }
         val frame = Banner(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -141,7 +144,9 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
                 text = label
                 textSize = size
                 setTextColor(color)
-                if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                if (bold) typeface = displayFont
+                if (bold && expanded) letterSpacing = -.018f
+                if (!bold) setLineSpacing(2.dp.toFloat(), 1f)
             })
         }
         if (expanded) line(if (blocked) "Limit reached" else "Alert preview", 32f, ink, true)
@@ -149,7 +154,7 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         line(message, if (expanded) 17f else 14f, ink, false)
         if (expanded) {
             frame.setPadding(24.dp, 28.dp, 24.dp, 20.dp)
-            line(" ", 12f, ink, false)
+            frame.addView(android.view.View(service), LinearLayout.LayoutParams(MATCH_PARENT, 14.dp))
             line("Take a breath. What deserves your next five minutes?", 16f, ink, false)
             frame.addView(Button(service).apply {
                 text = if (blocked) "Dismiss" else "Back to App limits"
@@ -208,8 +213,8 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         val width = minOf(service.resources.displayMetrics.widthPixels - 32.dp, 420.dp).coerceAtLeast(1)
         val view = if (!expanded) frame else ScrollView(service).apply {
             isFillViewport = true
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xF2119889.toInt(), 0xF210354D.toInt(), 0xF8111E37.toInt(), 0xEE66489F.toInt()))
+            val display = service.resources.displayMetrics
+            background = BitmapDrawable(resources, DropletBackdrop.render(display.widthPixels, display.heightPixels))
             val holder = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER

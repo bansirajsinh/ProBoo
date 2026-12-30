@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.ui.graphics.Color
 import com.proboo.app.ui.glass
+import com.proboo.app.ui.aurora
 import com.proboo.app.data.ToneSettings
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -170,13 +171,9 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, perm
                         Modifier.weight(1f), style = type.bodySmall, color = colors.onSurfaceVariant)
                     TextButton({ LimitService.testAlert() }) { Text("Test alert") }
                 }
-                var chime by remember { mutableStateOf(ToneSettings.limitSound(context)) }
-                Toggle("Sound when a limit is reached", chime) {
-                    chime = it
-                    ToneSettings.limitSound(context, it)
-                }
             }
         }
+        item("alerts") { LimitPreferences() }
         item("recovery") {
             var enabled by remember { mutableStateOf(LimitRecovery.enabled(context)) }
             var show by rememberSaveable { mutableStateOf(false) }
@@ -624,5 +621,61 @@ private fun ClockButton(label: String, minutes: Int, change: (Int) -> Unit) {
     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(label, Modifier.weight(1f))
         Text(time(minutes))
+    }
+}
+
+@Composable
+private fun LimitPreferences() {
+    val context = LocalContext.current
+    var showing by rememberSaveable { mutableStateOf(false) }
+    var enabled by remember { mutableStateOf(AlertOption.entries.filter { it.enabled(context) }.toSet()) }
+    val summary = when {
+        enabled.isEmpty() -> "Only full-screen blocks"
+        enabled.size == AlertOption.entries.size -> "Once per visit and at limit changes"
+        else -> "${enabled.size} of ${AlertOption.entries.size} reminders on · Blocks always active"
+    }
+    Row(Modifier.fillMaxWidth().glass().clickable(role = Role.Button) { showing = true }
+        .heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(if (enabled.isEmpty()) Icons.Rounded.NotificationsOff else Icons.Rounded.NotificationsActive,
+            null, tint = colors.secondary)
+        Column(Modifier.weight(1f)) {
+            Text("Alert settings", style = type.titleSmall)
+            Text(summary, style = type.bodySmall, color = colors.onSurfaceVariant)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
+    }
+    if (showing) Dialog(onDismissRequest = { showing = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.padding(16.dp).widthIn(max = 460.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(30.dp), color = colors.surfaceContainer) {
+            Column(Modifier.aurora().glass().verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("App limit alerts", style = type.headlineSmall)
+                Text("Switching between screens in the same app stays quiet. Full-screen blocks still apply at the limit.",
+                    style = type.bodyMedium, color = colors.onSurfaceVariant)
+                for (option in AlertOption.entries) {
+                    val checked = option in enabled
+                    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch) {
+                        option.save(context, it)
+                        enabled = if (it) enabled + option else enabled - option
+                    }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(option.label, style = type.titleSmall)
+                            Text(option.detail, style = type.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        Switch(checked, null)
+                    }
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+                var chime by remember { mutableStateOf(ToneSettings.limitSound(context)) }
+                Toggle("Sound when a limit is reached", chime) {
+                    chime = it
+                    ToneSettings.limitSound(context, it)
+                }
+                Button({ showing = false }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("Done") }
+            }
+        }
     }
 }

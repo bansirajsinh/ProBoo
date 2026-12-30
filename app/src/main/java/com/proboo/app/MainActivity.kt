@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val profile by model.profile.collectAsStateWithLifecycle()
             profile?.let {
-                ProTheme(it.theme) { Shell(model, it, destination) { destination = null } }
+                ProTheme { Shell(model, it, destination) { destination = null } }
             }
         }
     }

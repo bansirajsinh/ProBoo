@@ -43,7 +43,7 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
     val goal=profile.goal*60000L
     val work=facts.work.filter { (it.finished ?: it.started).date()==today }.sumOf { it.elapsed }
     val score=facts.scoreFor(today,profile,active)
-    val streak=streaks(facts.activity,today)
+    val streak=remember(facts.activity, today) { streaks(facts.activity, today) }
     val due=facts.tasks.filter {it.due.date()==today}
     val scope=rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -60,10 +60,13 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
                     .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Symbol(Icons.Rounded.AutoStories)
+                    Box(Modifier.size(44.dp).background(colors.secondary.copy(alpha = .14f), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.AutoStories, null, tint = colors.secondary)
+                    }
                     Column(Modifier.weight(1f)) {
                         Heading("Routine library")
-                        Text("${RoutineIdeas.all.size} ideas for habits and tasks", style = fonts.bodySmall,
+                        Text("${RoutineIdeas.all.size} ideas · Add a habit or task", style = fonts.bodySmall,
                             color = colors.onSurfaceVariant)
                     }
                     Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
@@ -73,10 +76,13 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Heading("Screen time")
                     Spacer(Modifier.weight(1f))
-                    Text(if(tracked)"${(100.0*total/goal).roundToInt()}% of goal" else "Today",
-                        style=fonts.labelLarge,color=colors.primary)
+                    val accent = if (tracked && total > goal) colors.error else colors.primary
+                    Text(if(tracked)"${(100.0*total/goal.coerceAtLeast(1L)).roundToInt()}% of goal" else "Today",
+                        modifier = Modifier.background(accent.copy(alpha = .12f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        style=fonts.labelMedium,color=accent)
                 }
-                val fraction by animateFloatAsState(if(tracked) (total.toFloat()/goal).coerceAtMost(1f) else 0f,tween(300))
+                val fraction by animateFloatAsState(if(tracked) (total.toFloat()/goal.coerceAtLeast(1L)).coerceAtMost(1f) else 0f,tween(300))
                 val seconds by animateIntAsState((total/1000).toInt(),tween(300))
                 Dial(listOf(fraction to if(total<=goal)colors.primary else colors.error),
                     Modifier.align(Alignment.CenterHorizontally).widthIn(max=238.dp).fillMaxWidth().padding(8.dp)) {

@@ -43,6 +43,12 @@ internal object MotivationPlan {
     }
 }
 
+// Older builds removed the window key on opt-out. A pre-existing empty
+// preferences file therefore means "off". Only new preferences default on.
+internal fun initialMotivation(saved: String?, existing: Boolean): ReminderWindow? =
+    if (saved == null && !existing) ReminderWindow.MORNING
+    else ReminderWindow.entries.firstOrNull { it.name == saved }
+
 internal enum class ReminderWindow(val title: String, val from: Int, val until: Int) {
     MORNING("Morning", 8, 12),
     AFTERNOON("Afternoon", 12, 17),

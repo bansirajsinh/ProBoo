@@ -65,7 +65,8 @@ fun MotivationSettings(vm: MainModel, permissions: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Heading("Daily motivation")
-            Hint("One quiet reminder to pause before scrolling. Tap it to open Focus.")
+            Hint(if (active != null && !access.alerts) "Allow notifications to receive your daily quote."
+                else "One quiet quote each day. Tap it to open Focus.")
         }
         Switch(checked = active != null, onCheckedChange = { setReminder(if (it) ReminderWindow.MORNING else null) },
             enabled = !saving && (active != null || (access.alerts && !channelBlocked)),

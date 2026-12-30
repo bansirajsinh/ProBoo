@@ -16,11 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -40,32 +37,13 @@ import kotlin.math.roundToInt
 internal fun AlertGlass(content: @Composable BoxScope.() -> Unit) {
     val palette = darkColorScheme(
         primary = Color(0xFFBCFA95), onPrimary = Color(0xFF10291E),
-        background = Color(0xFF07151F), surface = Color(0xFF102332),
+        background = Color(0xFF02060F), surface = Color(0xFF081421),
         onSurface = Color(0xFFF9FAFF), onBackground = Color(0xFFF9FAFF),
         onSurfaceVariant = Color(0xFFD5E5EE), outline = Color(0xFF94AAB8),
         error = Color(0xFFFFBCB4)
     )
     MaterialTheme(colorScheme = palette) {
-        Box(Modifier.fillMaxSize().aurora().drawWithCache {
-            val radius = size.minDimension * .41f
-            val sea = Offset(size.width * .04f, size.height * .32f)
-            val iris = Offset(size.width * .94f, size.height * .74f)
-            fun lens(at: Offset, tint: Color) = Brush.radialGradient(
-                listOf(tint.copy(alpha = .07f), tint.copy(alpha = .22f), Color.White.copy(.08f)),
-                center = at, radius = radius
-            )
-            val top = lens(sea, Color(0xFF21D8C5))
-            val bottom = lens(iris, Color(0xFF9C75FF))
-            val sheen = Brush.linearGradient(listOf(Color.White.copy(.34f), Color.Transparent,
-                Color.White.copy(.19f)), sea, iris)
-            onDrawBehind {
-                drawCircle(top, radius, sea)
-                drawCircle(sheen, radius, sea, style = Stroke(1.dp.toPx()))
-                drawCircle(bottom, radius, iris)
-                drawCircle(sheen, radius, iris, style = Stroke(1.dp.toPx()))
-                drawRect(Color(0x30051321))
-            }
-        }.safeDrawingPadding(), contentAlignment = Alignment.Center, content = content)
+        Box(Modifier.fillMaxSize().aurora().safeDrawingPadding(), contentAlignment = Alignment.Center, content = content)
     }
 }
 

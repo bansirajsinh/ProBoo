@@ -66,6 +66,22 @@ class NavigationTest {
             tap(label)
             ui.waitForIdle()
             snapshot(label.replace(" ",""))
+            if (label == "App limits") {
+                tap("Alert settings")
+                waitFor("App limit alerts")
+                ui.onNodeWithText("App limit alerts").assertIsDisplayed()
+                val control = ui.onNodeWithText("Free hours")
+                val original = control.fetchSemanticsNode().config[
+                    androidx.compose.ui.semantics.SemanticsProperties.ToggleableState]
+                control.performScrollTo().performClick()
+                tap("Done")
+                tap("Alert settings")
+                waitFor("App limit alerts")
+                check(original != control.fetchSemanticsNode().config[
+                    androidx.compose.ui.semantics.SemanticsProperties.ToggleableState])
+                control.performScrollTo().performClick()
+                tap("Done")
+            }
         }
         tap("Daily planner")
         waitFor("Tomorrow")
@@ -106,15 +122,12 @@ class NavigationTest {
         tap("App limits troubleshooting")
         ui.runOnUiThread {ui.activity.onBackPressedDispatcher.onBackPressed()}
         waitFor("Your space")
-        tap("Light")
-        ui.waitUntil(15000) {ui.onAllNodes(hasText("Light") and isSelected()).fetchSemanticsNodes().isNotEmpty()}
-        ui.mainClock.advanceTimeBy(500)
-        snapshot("SettingsLight")
+        ui.onNodeWithText("Light").assertDoesNotExist()
+        ui.onNodeWithText("System").assertDoesNotExist()
+        ui.onNodeWithText("Appearance").assertDoesNotExist()
+        snapshot("SettingsDark")
         goBack()
         waitFor("Screen time")
-        snapshot("HomeLight")
-        tap("Settings")
-        tap("Dark")
-        ui.waitUntil(15000) {ui.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty()}
+        snapshot("HomeDark")
     }
 }

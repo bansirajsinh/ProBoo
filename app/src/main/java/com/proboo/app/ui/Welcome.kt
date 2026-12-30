@@ -127,14 +127,6 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
 
 @Composable fun SettingsPanel(vm: MainModel,p:Profile,open:(String)->Unit) {
     LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        item { Panel {
-            Heading("Appearance")
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                listOf("Dark","Light","System").forEach { option ->
-                    FilterChip(p.theme==option,{vm.save(p.copy(theme=option))},{Text(option)})
-                }
-            }
-        } }
         item("limit-help") { LimitHelp() }
         item { Panel {
             listOf(Triple(Icons.Rounded.AdminPanelSettings,"Permission centre","access"),
@@ -151,8 +143,8 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
             }
             RewardSettings(vm.focus)
         } }
+        item("motivation") { Panel { MotivationSettings(vm) {open("access")} } }
         item { SoundSettings(vm) }
-        item { Panel { MotivationSettings(vm) {open("access")} } }
         item { Goals(p,"Save goals") { vm.save(it,"Goals updated") } }
         item { Hint("ProBoo  /  ${BuildConfig.VERSION_NAME}     ·     Own your time. Design your day.") }
     }

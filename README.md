@@ -11,7 +11,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
     <img src="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml/badge.svg" alt="ProBoo Android CI" />
   </a>
   <a href="https://github.com/bansirajsinh/ProBoo/releases/latest">
-    <img src="https://img.shields.io/badge/Version-5.0.3-8CE94C?style=flat" alt="Version 5.0.3" />
+    <img src="https://img.shields.io/badge/Version-5.0.4-8CE94C?style=flat" alt="Version 5.0.4" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
@@ -20,7 +20,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
 </p>
 
 <p>
-  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.3)</strong></a>
+  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.4)</strong></a>
 </p>
 
 </div>
@@ -29,10 +29,13 @@ A personal, offline-first Android productivity app for intentional screen time, 
 
 ## Highlights
 
+- **Quieter app limits (v5.0.4)** — Open **App limits → Alert settings**. Choose whether to show app openings, free hours, timed intervals and the final warning. The full-screen block stays active even if you silence every optional reminder. The sound switch is in this panel too.
+- **Same Home screen** — Open apps normally. Automatic blocking in this version still uses the optional ProBoo Accessibility service. If a payment app asks you to disable it, follow the warning. Automatic limits pause while the service is off.
+- **Daily motivation** — New users get one quiet morning quote between 8 AM and noon if notifications are allowed. Change the window or turn it off in **Settings**. Saved choices are preserved. Android may delay or skip delivery.
 - **Free Hours & Continuous Visits (v5.0.3)** — Timed limits can include free hours that never consume openings, minutes, or rewards (with a separate **Block outside these hours** toggle), brief launcher transitions back to the same app within 750 ms preserve the active visit, and Combined/Session limits can continue cleanly into the next opening during uninterrupted use.
 - **Glass Swipe Alerts & Timer Completion** — Full-screen glass alerts feature a swipe-to-complete control for tasks, habits, focus, and break timers (tap the track for confirmation buttons), while early 5-minute warnings stay quietly in the notification shade.
 - **Routine Library** — 150 daily ideas, 20 reflection questions, and 15 starter priorities accessible from **Home → Routine library**. Add any idea to Habits or Tasks and customize title, description, time, and alerts.
-- **Floating Glass UI** — Dark, Light, and System themes built with Jetpack Compose Material 3, edge-to-edge layout, sliding pill navigation with haptics, original clock/checkmark icon, and bundled **Manrope** typeface.
+- **Floating Glass UI** — A dark-only interface with a midnight blue glass backdrop, curved highlights, translucent panels, floating tabs with haptics and bundled **Manrope** type.
 - **Personal Shortcuts & Badges** — Includes a Home screen widget, a Quick Settings Focus tile, and four achievement badges derived from saved local records in Profile and Analytics.
 - **100% On-Device & Private** — No sign-in, no telemetry, no ad SDK, no `INTERNET` permission, and `allowBackup="false"`. Your phone is the sole source of truth.
 
@@ -48,7 +51,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
 | **Habits & Tomorrow Planner** | Routine groups (*Morning*, *Anytime*, *Evening*), daily times or calendar-only entries, Home check-ins, 4-week heatmap, current/best streaks, and a horizontal midnight–11:30 PM (48 half-hour slots) planner with drag-and-drop, tap-to-place, per-date overrides, and one-tap undo. |
 | **Tasks & Quick Alarms** | CRUD tasks with checklists/subtasks, recurrence, independent reminders and ringing alarms, quick alarm creation, 5-minute notification warning + full-screen alarm at the scheduled time, **Universal alarm sound** picker, in-call silencing, snooze, and a **12/24-hour** clock toggle. |
 | **Analytics & Export** | Today, yesterday, 7/30-day, month, year, and custom ranges; category ring, app rankings, trend bars, hourly heatmap, achievement badges, explicit 60-year usage projection, and **CSV export** (`date,package,foreground_ms,openings,longest_session_ms`). |
-| **Profile & Controls** | Optional profile fields (name, role/course, school/workplace, intention), daily rotating Home quote, opt-in **Daily motivation** windows, **Permission centre** with troubleshooting checks, and one-tap permanent data wipe. |
+| **Profile & Controls** | Optional profile fields (name, role/course, school/workplace, intention), daily rotating Home quote, **Daily motivation** (on by default in the morning), **Permission centre** with troubleshooting checks, and one-tap permanent data wipe. |
 
 ### How the Daily Score Works
 
@@ -124,7 +127,7 @@ Every sensitive permission is optional and controlled inside **Settings → Perm
 ## Getting Started
 
 ### Install Latest Release
-Download **`ProBoo-v5.0.3.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
+Download **`ProBoo-v5.0.4.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
 
 ### Build & Run in Android Studio
 1. Clone this repository:
@@ -181,7 +184,7 @@ adb shell am start -n com.proboo.app/.MainActivity
 ## License & Attribution
 
 - **Font:** [Manrope](licenses/Manrope-OFL.txt) bundled under the SIL Open Font License.
-- **Version:** `5.0.3` (`versionCode 21`) — Personal testing build.
+- **Version:** `5.0.4` (`versionCode 24`) — Personal testing build.
 
 <div align="center">
 

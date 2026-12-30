@@ -35,7 +35,7 @@ class TaskIntegrationTest {
         val plan=runBlocking {
             repo.save(Plan(TaskOccurrenceEntity(title="Review study plan",habitKey="$habit/$day",start=at,due=at)))
         }
-        compose.setContent { com.proboo.app.ui.ProTheme("Dark") { TaskAlarmPrompt(repo) } }
+        compose.setContent { com.proboo.app.ui.ProTheme { TaskAlarmPrompt(repo) } }
         repo.ringing.value=listOf(Ring(plan.item,AlarmEntity(plan.item.id,at),at))
         compose.waitUntil(15000) {compose.onAllNodesWithText("Swipe to check in").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("Review study plan").assertExists()

@@ -46,7 +46,7 @@ class FocusCompletionTest {
         val attached = mutableStateOf(true)
         try {
             ui.setContent {
-                ProTheme("Dark") { if (attached.value) FocusCompletion(model) }
+                ProTheme { if (attached.value) FocusCompletion(model) }
             }
             ui.waitForIdle()
             val timer = runBlocking {
