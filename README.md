@@ -11,7 +11,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
     <img src="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml/badge.svg" alt="ProBoo Android CI" />
   </a>
   <a href="https://github.com/bansirajsinh/ProBoo/releases/latest">
-    <img src="https://img.shields.io/badge/Version-5.0.4-8CE94C?style=flat" alt="Version 5.0.4" />
+    <img src="https://img.shields.io/badge/Version-5.0.5-8CE94C?style=flat" alt="Version 5.0.5" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
@@ -20,7 +20,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
 </p>
 
 <p>
-  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.4)</strong></a>
+  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.5)</strong></a>
 </p>
 
 </div>
@@ -29,6 +29,9 @@ A personal, offline-first Android productivity app for intentional screen time, 
 
 ## Highlights
 
+- **Lighter monitoring (v5.0.5)** — Repeated in-app window changes can skip device-state queries. On Android 15 and later, the monitor requests only the activity and lock events it needs. Automatic cutoff timers and protected-app checks remain in place.
+- **Faster returns** — Quick visits reuse recent app lists and usage summaries. Optional dashboard work stops when ProBoo leaves the screen. Pull down on Home for fresh usage data.
+- **Glass controls** — Midnight blue, indigo and mint gradients, large translucent droplets and a swipe control that tracks the original touch even when Android combines several movement events.
 - **Quieter app limits (v5.0.4)** — Open **App limits → Alert settings**. Choose whether to show app openings, free hours, timed intervals and the final warning. The full-screen block stays active even if you silence every optional reminder. The sound switch is in this panel too.
 - **Same Home screen** — Open apps normally. Automatic blocking in this version still uses the optional ProBoo Accessibility service. If a payment app asks you to disable it, follow the warning. Automatic limits pause while the service is off.
 - **Daily motivation** — New users get one quiet morning quote between 8 AM and noon if notifications are allowed. Change the window or turn it off in **Settings**. Saved choices are preserved. Android may delay or skip delivery.
@@ -127,7 +130,7 @@ Every sensitive permission is optional and controlled inside **Settings → Perm
 ## Getting Started
 
 ### Install Latest Release
-Download **`ProBoo-v5.0.4.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
+Download **`ProBoo-v5.0.5.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
 
 ### Build & Run in Android Studio
 1. Clone this repository:
@@ -184,7 +187,7 @@ adb shell am start -n com.proboo.app/.MainActivity
 ## License & Attribution
 
 - **Font:** [Manrope](licenses/Manrope-OFL.txt) bundled under the SIL Open Font License.
-- **Version:** `5.0.4` (`versionCode 24`) — Personal testing build.
+- **Version:** `5.0.5` (`versionCode 25`) — Personal testing build.
 
 <div align="center">
 

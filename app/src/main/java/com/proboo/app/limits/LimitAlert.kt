@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import com.proboo.app.ui.DropletBackdrop
 import android.os.Handler
@@ -108,7 +107,7 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         dismiss()
         val expanded = kind.fullScreen
         blocked = kind == LimitNotice.BLOCK
-        val tint = Color.parseColor("#A8F078")
+        val tint = Color.parseColor("#70E9CC")
         val ink = Color.parseColor("#F5F7FA")
         val glass = when {
             expanded -> intArrayOf(0x73608194.toInt(), 0x8A030C1B.toInt(), 0x6D352765.toInt())
@@ -162,7 +161,7 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
                 setTextColor(Color.parseColor("#10281F"))
                 minHeight = 52.dp
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xFFE0FFC4.toInt(), tint, 0xFF6BDDB5.toInt())).apply {
+                    intArrayOf(0xFFCEFFF2.toInt(), tint, 0xFF6BDDB5.toInt())).apply {
                     cornerRadius = 28.dp.toFloat()
                     setStroke(1.dp.coerceAtLeast(1), 0xAAFFFFFF.toInt())
                 }
@@ -213,8 +212,7 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         val width = minOf(service.resources.displayMetrics.widthPixels - 32.dp, 420.dp).coerceAtLeast(1)
         val view = if (!expanded) frame else ScrollView(service).apply {
             isFillViewport = true
-            val display = service.resources.displayMetrics
-            background = BitmapDrawable(resources, DropletBackdrop.render(display.widthPixels, display.heightPixels))
+            background = DropletBackdrop()
             val holder = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER

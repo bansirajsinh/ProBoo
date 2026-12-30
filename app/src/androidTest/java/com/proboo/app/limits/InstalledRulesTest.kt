@@ -1,6 +1,10 @@
 package com.proboo.app.limits
 
 import android.content.Intent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageEvents.Event
+import android.app.usage.UsageStatsManager
+import com.proboo.app.data.windowEvents
 import android.provider.Settings
 import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
@@ -43,6 +47,35 @@ class InstalledRulesTest {
         if (mode != null) {
             check(Build.MODEL.contains("sdk",true) && Build.FINGERPRINT.contains("generic") ||
                 Build.MODEL.startsWith("sdk_gphone") && Build.DEVICE.startsWith("emu"))
+            if (mode == "filters" && Build.VERSION.SDK_INT >= 35) {
+                val manager = requireNotNull(ctx.getSystemService(UsageStatsManager::class.java))
+                val end = System.currentTimeMillis() - 5_000
+                val start = end - 600_000
+                fun read(stream: UsageEvents?) = buildList {
+                    val events = requireNotNull(stream)
+                    val e = Event()
+                    while (events.hasNextEvent() && events.getNextEvent(e)) {
+                        add(Triple(e.eventType, e.timeStamp, e.packageName))
+                    }
+                }
+                val raw = read(manager.queryEvents(start, end))
+                assertTrue(raw.isNotEmpty())
+                val required = setOf(Event.ACTIVITY_RESUMED, Event.ACTIVITY_PAUSED,
+                    Event.KEYGUARD_SHOWN, Event.SCREEN_NON_INTERACTIVE)
+                val history = required + setOf(Event.KEYGUARD_HIDDEN, Event.SCREEN_INTERACTIVE,
+                    Event.DEVICE_STARTUP, Event.DEVICE_SHUTDOWN)
+                fun checkFilter(expected: Set<Int>, dashboard: Boolean, shade: Boolean): Int {
+                    val filtered = read(manager.windowEvents(start, end, dashboard, shade))
+                    assertEquals(raw.filter { it.first in expected }, filtered)
+                    return filtered.size
+                }
+                val monitor = checkFilter(required, false, false)
+                val shade = checkFilter(required + Event.USER_INTERACTION, false, true)
+                val usage = checkFilter(history, true, false)
+                android.util.Log.i("ProBooFilterTest",
+                    "All=${raw.size} monitor=$monitor shade=$shade history=$usage")
+                return@runBlocking
+            }
             val counts = repo.blocks.first().groupingBy { it.pkg }.eachCount()
             val log = apps.map { app ->
                 assertTrue(app.pkg, repo.canRestrict(app.pkg))

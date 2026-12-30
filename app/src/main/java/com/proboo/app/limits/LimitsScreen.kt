@@ -81,7 +81,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, perm
     LaunchedEffect(reload) {
         loading = true
         failed = false
-        try { repo.refresh() } catch (e: CancellationException) {
+        try { repo.refresh(force = reload > 0) } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) { failed = true }
         loading = false

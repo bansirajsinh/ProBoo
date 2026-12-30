@@ -38,12 +38,19 @@ class AlertGestureTest {
             swipe(Offset(width * .09f, centerY), Offset(width * .96f, centerY), 500)
         }
         compose.runOnIdle { assertEquals(1, count) }
+        // Slow rendering can batch all moves into a single frame.
+        track.performTouchInput {
+            down(Offset(width * .09f, centerY))
+            moveTo(Offset(width * .96f, centerY))
+            up()
+        }
+        compose.runOnIdle { assertEquals(2, count) }
         track.performClick()
         compose.onNodeWithText("Cancel").performClick()
-        compose.runOnIdle { assertEquals(1, count) }
+        compose.runOnIdle { assertEquals(2, count) }
         track.performClick()
         compose.onNodeWithText("Complete task").performClick()
-        compose.runOnIdle { assertEquals(2, count) }
+        compose.runOnIdle { assertEquals(3, count) }
     }
 
     @Test fun disabledTrackAndRightToLeftDragRespectConfirmation() {

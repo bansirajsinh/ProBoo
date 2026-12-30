@@ -327,15 +327,12 @@ class LimitService : AccessibilityService() {
                 while (started && isActive) {
                     delay(recoveryInterval(SystemClock.elapsedRealtime() - lastTransition))
                     if (power?.isInteractive != true) break
-                    // SCREEN_ON can precede unlocking by minutes. Some phones omit
-                    // USER_PRESENT, so keep the loop ready without querying on lock.
-                    if (!unlocked()) continue
-                    if (!shouldReconcile(interested, unlocked(), SystemClock.elapsedRealtime() - lastTransition,
-                            reconcile?.isActive == true)) continue
-                    // Check for a lost event subscription and recent positive evidence.
-                    // We never read the active window or request additional capabilities.
-                    refreshSubscription(force = subscriptionStale(
-                        SystemClock.elapsedRealtime() - lastSubscription))
+                    // SCREEN_ON can precede unlocking. Check each system service once.
+                    val tick = SystemClock.elapsedRealtime()
+                    if (!shouldReconcile(interested, keyguard?.isKeyguardLocked == false,
+                            tick - lastTransition, reconcile?.isActive == true)) continue
+                    // Fetch the binder configuration only on subscription renewal.
+                    if (subscriptionStale(tick - lastSubscription)) refreshSubscription(force = true)
                     if (!confirmSwitch() && visit != null && alarm?.isActive != true) {
                         // A transient callback or a cancelled deadline must not leave
                         // a live timed visit with no expiry check.
@@ -411,11 +408,15 @@ class LimitService : AccessibilityService() {
             if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
             val pkg = event.packageName?.toString() ?: return
             lastSubscription = SystemClock.elapsedRealtime()
+            // Reels, posts and dialogs can repeat the same foreground callback.
+            // Avoid two power/keyguard IPCs for each repeat. Lock broadcasts,
+            // interrupted windows and independent deadlines still take priority.
+            if (pkg == packageName || pkg in keyboards || pkg.isBlank()) return
+            if (pkg == tip && !interrupted && safetyCheck?.isActive == true) return
             if (!unlocked()) {
                 clearWindow()
                 return
             }
-            if (pkg == packageName || pkg in keyboards || pkg.isBlank()) return
             // Volume keys and transient toasts can produce state-change events
             // without a real app switch or a subsequent return event.
             if (transientSystemEvent(pkg, event.className?.toString())) return
@@ -629,7 +630,7 @@ class LimitService : AccessibilityService() {
                 if (r.enabled) wake(event, boundary)
                 return
             }
-            val reset = "Resets " + r.nextReset(now).format(DateTimeFormatter.ofPattern(
+            fun resetLabel() = "Resets " + r.nextReset(now).format(DateTimeFormatter.ofPattern(
                 if(com.proboo.app.data.ToneSettings.use24(this@LimitService)) "EEE, HH:mm" else "EEE, h:mm a",java.util.Locale.US))
             if (visit == null) {
                 deadlines.clear()
@@ -637,7 +638,7 @@ class LimitService : AccessibilityService() {
                 val balance = r.balance(totals)
                 val wait = r.cooldownLeft(totals, event.wall)
                 if (wait > 0) {
-                    deny(event, if (balance.reason != null) Refusal(balance.reason, "${balance.text} · $reset")
+                    deny(event, if (balance.reason != null) Refusal(balance.reason, "${balance.text} · ${resetLabel()}")
                         else Refusal("Cooling down", "Try again in ${span(wait)}."))
                     return
                 }
@@ -651,7 +652,7 @@ class LimitService : AccessibilityService() {
                     row.copy(id = dao.open(row))
                 }
                 if (newVisit == null) {
-                    deny(event, Refusal(reason ?: "Daily limit", "${balance.text} · $reset", r.bonusAllowed()))
+                    deny(event, Refusal(reason ?: "Daily limit", "${balance.text} · ${resetLabel()}", r.bonusAllowed()))
                     return
                 }
                 visit = newVisit
@@ -677,7 +678,7 @@ class LimitService : AccessibilityService() {
                 close(event, expired = true)
                 val totals = dao.total(pkg, row.bucket) ?: Totals()
                 val balance = r.balance(totals)
-                val detail = if (balance.reason != null) "${balance.text} · $reset" else balance.text
+                val detail = if (balance.reason != null) "${balance.text} · ${resetLabel()}" else balance.text
                 deny(event, Refusal(if (row.bonus) "Reward pass complete" else balance.reason ?: "Time is up",
                     detail, balance.reason != null && r.bonusAllowed(), timedOut = true))
                 return

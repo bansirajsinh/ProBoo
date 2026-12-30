@@ -36,6 +36,11 @@ class MainActivity : ComponentActivity() {
         destination = intent.getStringExtra("route")
     }
 
+    override fun onStop() {
+        model.pauseDashboard()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         model.refresh()

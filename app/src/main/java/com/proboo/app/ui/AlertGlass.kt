@@ -4,7 +4,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +39,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun AlertGlass(content: @Composable BoxScope.() -> Unit) {
     val palette = darkColorScheme(
-        primary = Color(0xFFBCFA95), onPrimary = Color(0xFF10291E),
+        primary = Color(0xFF83F2D4), onPrimary = Color(0xFF10291E),
         background = Color(0xFF02060F), surface = Color(0xFF081421),
         onSurface = Color(0xFFF9FAFF), onBackground = Color(0xFFF9FAFF),
         onSurfaceVariant = Color(0xFFD5E5EE), outline = Color(0xFF94AAB8),
@@ -97,26 +100,34 @@ internal fun SwipeComplete(label: String, confirmLabel: String, enabled: Boolean
         .padding(6.dp).onSizeChanged { width = it.width }
         .pointerInput(enabled, travel, rtl) {
             if (!enabled) return@pointerInput
-            detectHorizontalDragGestures(
-                onDragStart = { start ->
-                    val distance = if (rtl) size.width - start.x else start.x
-                    dragging = distance <= thumbPx * 1.5f
-                },
-                onHorizontalDrag = { change, delta ->
+            awaitEachGesture {
+                // Check the original touch, not the first frame after touch slop.
+                // A busy device can deliver most of a swipe in one move.
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val start = if (rtl) size.width - down.position.x else down.position.x
+                if (start > thumbPx * 1.5f) return@awaitEachGesture
+                val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
                     change.consume()
-                    if (dragging) fraction = (fraction + (if (rtl) -delta else delta) / travel).coerceIn(0f, 1f)
-                },
-                onDragCancel = { dragging = false; fraction = 0f },
-                onDragEnd = {
-                    val confirmed = dragging && fraction >= .82f
-                    dragging = false
-                    fraction = 0f
-                    if (confirmed) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        action()
-                    }
+                } ?: return@awaitEachGesture
+                if (first.id != down.id) return@awaitEachGesture
+                fun progressAt(x: Float) = (((if (rtl) size.width - x else x) - start) / travel)
+                    .coerceIn(0f, 1f)
+                dragging = true
+                fraction = progressAt(first.position.x)
+                var sameFinger = true
+                val released = horizontalDrag(down.id) { change ->
+                    if (change.id != down.id) sameFinger = false
+                    change.consume()
+                    fraction = progressAt(change.position.x)
                 }
-            )
+                val confirmed = released && sameFinger && fraction >= .82f
+                dragging = false
+                fraction = 0f
+                if (confirmed) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    action()
+                }
+            }
         }, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.fillMaxWidth().heightIn(min = thumb).padding(start = 62.dp, end = 12.dp)
             .graphicsLayer { alpha = (1f - progress * 2.6f).coerceIn(0f, 1f) },
@@ -128,7 +139,7 @@ internal fun SwipeComplete(label: String, confirmLabel: String, enabled: Boolean
         }
         Box(Modifier.offset { IntOffset((progress * travel).roundToInt(), 0) }
             .size(thumb).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFFE6FFD3), Color(0xFFACF283), Color(0xFF61DEB6))))
+            .background(Brush.linearGradient(listOf(Color(0xFFE3FFFA), Color(0xFF92F5DD), Color(0xFF61DEB6))))
             .border(1.dp, Color.White.copy(.75f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Check, null, Modifier.size(30.dp), tint = Color(0xFF143524))
         }

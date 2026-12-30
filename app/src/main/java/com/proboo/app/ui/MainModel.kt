@@ -18,6 +18,8 @@ import java.time.*
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.settings by preferencesDataStore("preferences")
 data class Profile(val name: String = "", val goal: Int = 240, val focus: Int = 60,
@@ -78,13 +80,17 @@ class MainModel @Inject constructor(
     val today = limits.clock.map { it.toLocalDate() }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LocalDate.now())
 
-    fun runAction(action: suspend () -> Unit) = viewModelScope.launch {
-        try { action() }
-        catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            message.value = "Couldn't finish. Check access and storage, then try again."
-        }
+    private suspend fun attempt(action: suspend () -> Unit): Boolean = try {
+        action()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        message.value = "Couldn't finish. Check access and storage, then try again."
+        false
     }
+
+    fun runAction(action: suspend () -> Unit) = viewModelScope.launch { attempt(action) }
     fun save(p: Profile,confirmation:String?=null) = runAction {
         context.settings.edit {
             it[stringPreferencesKey("name")] = p.name.trim()
@@ -99,13 +105,41 @@ class MainModel @Inject constructor(
         message.value=confirmation
     }
 
+    private val maintenance = Mutex()
+    private var previous: RefreshStamp? = null
+    private var dashboard: Job? = null
+
     fun refresh() {
-        access.value = context.permissions()
-        runAction { DailyMotivation.ensureDefault(context) }
-        runAction { limits.refresh() }
-        runAction { history.refresh() }
-        runAction { tasks.restore() }
-        runAction { HabitCoordinator(database,tasks).refresh() }
+        val current = context.permissions()
+        access.value = current
+        // Restore reminders independently of the visible screen. Avoid overlapping
+        // reschedules on rapid app switches, but always handle access or clock changes.
+        runAction {
+            maintenance.withLock {
+                val zone = ZoneId.systemDefault()
+                val stamp = RefreshStamp(android.os.SystemClock.elapsedRealtime(), System.currentTimeMillis(),
+                    LocalDate.now(zone), zone, current)
+                if (!stamp.needsRestore(previous)) return@withLock
+                val quotes = attempt { DailyMotivation.ensureDefault(context) }
+                val alarms = attempt { tasks.restore() }
+                val habits = attempt { HabitCoordinator(database, tasks).refresh() }
+                if (quotes && alarms && habits) previous = stamp
+            }
+        }
+        // Let the cached dashboard appear first. Inventory and analytics are
+        // optional while hidden and should not compete with the next foreground app.
+        dashboard?.cancel()
+        dashboard = viewModelScope.launch {
+            delay(350L)
+            attempt { limits.refresh() }
+            if (current.usage) attempt { history.refresh(reuseRecent = true) }
+        }
+    }
+
+    fun pauseDashboard() {
+        dashboard?.cancel()
+        dashboard = null
+        limits.trimIcons()
     }
 
     fun erase() = runAction {

@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalView
@@ -25,15 +26,15 @@ import com.proboo.app.R
 import com.proboo.app.limits.LimitRepository
 
 private val night = darkColorScheme(
-    primary=Color(0xFFA8F078), onPrimary=Color(0xFF11240C), primaryContainer=Color(0xFF243D22),
-    onPrimaryContainer=Color(0xFFC9FFAA), secondary=Color(0xFF72D6C9), onSecondary=Color(0xFF042D29),
-    secondaryContainer=Color(0xFF263A32), onSecondaryContainer=Color(0xFFB8F993),
+    primary=Color(0xFF70E9CC), onPrimary=Color(0xFF00251F), primaryContainer=Color(0xFF123E3B),
+    onPrimaryContainer=Color(0xFFA1F5DF), secondary=Color(0xFF93B7FF), onSecondary=Color(0xFF091E42),
+    secondaryContainer=Color(0xFF203458), onSecondaryContainer=Color(0xFFCFDFFF),
     tertiary=Color(0xFFA99BFF), error=Color(0xFFFF8989),
-    background=Color(0xFF02050B), onBackground=Color(0xFFF5F7FA),
-    surface=Color(0xFF080F18), onSurface=Color(0xFFF5F7FA), surfaceVariant=Color(0xFF101D29),
-    onSurfaceVariant=Color(0xFFB4C7D5), outline=Color(0xFF75818B), outlineVariant=Color(0xFF303E46),
-    surfaceContainerLowest=Color(0xFF02050B), surfaceContainerLow=Color(0xFF080F18),
-    surfaceContainer=Color(0xFF0E1723), surfaceContainerHigh=Color(0xFF101D29),
+    background=Color(0xFF060D20), onBackground=Color(0xFFF5F7FA),
+    surface=Color(0xFF0A142C), onSurface=Color(0xFFF5F7FA), surfaceVariant=Color(0xFF152343),
+    onSurfaceVariant=Color(0xFFCBD7EB), outline=Color(0xFF75818B), outlineVariant=Color(0xFF303E46),
+    surfaceContainerLowest=Color(0xFF060D20), surfaceContainerLow=Color(0xFF0A142C),
+    surfaceContainer=Color(0xFF111D37), surfaceContainerHigh=Color(0xFF152343),
     surfaceContainerHighest=Color(0xFF152334)
 )
 @OptIn(ExperimentalTextApi::class)
@@ -76,11 +77,8 @@ val fonts @Composable get() = MaterialTheme.typography
 val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
 
 fun Modifier.aurora(): Modifier = drawWithCache {
-    val dst = IntSize(size.width.toInt(), size.height.toInt())
-    val image = DropletBackdrop.render(dst.width, dst.height).asImageBitmap()
-    onDrawBehind {
-        drawImage(image, dstSize = dst, filterQuality = FilterQuality.Low)
-    }
+    val backdrop = DropletBackdrop().apply { setBounds(0, 0, size.width.toInt(), size.height.toInt()) }
+    onDrawBehind { drawIntoCanvas { backdrop.draw(it.nativeCanvas) } }
 }
 
 /** A shallow curved reflection follows the upper edge. Keep the middle clear for text. */
@@ -99,11 +97,11 @@ internal fun Modifier.waterReflection(): Modifier {
             lineTo(0f, 0f)
             close()
         }
-        val surface = Brush.linearGradient(listOf(Color(0x24DEFFFF), Color(0x08CCEDFF),
+        val surface = Brush.linearGradient(listOf(Color(0x1CDEFFFF), Color(0x08CCEDFF),
             Color.Transparent, Color(0x15C6C5FF)), end = Offset(w, depth))
         val filament = Brush.horizontalGradient(listOf(Color.Transparent, Color(0x31B4EDFF),
             Color.Transparent, Color.Transparent, Color(0x21BAD6FF)))
-        val rim = Brush.radialGradient(listOf(Color(0x2863DDFF), Color.Transparent),
+        val rim = Brush.radialGradient(listOf(Color(0x1963DDFF), Color.Transparent),
             center = Offset(w * .86f, h + depth * .8f), radius = depth * 2.25f)
         val thickness = .7.dp.toPx()
         onDrawBehind {
@@ -116,8 +114,8 @@ internal fun Modifier.waterReflection(): Modifier {
 
 @Composable fun Modifier.glass(): Modifier {
     val shape=RoundedCornerShape(24.dp)
-    val glaze=listOf(Color(0x413D4969), Color(0x70030613), Color(0x371C2451))
-    val edge=listOf(Color(0x87E3ECFF), Color(0x17B5D2FF), Color(0x57929FD7))
+    val glaze=listOf(Color(0x6244567A), Color(0x87060D22), Color(0x63111B40))
+    val edge=listOf(Color(0x76E3ECFF), Color(0x17B5D2FF), Color(0x57929FD7))
     return clip(shape).background(Brush.linearGradient(glaze)).waterReflection().drawWithCache {
         val frost=Brush.verticalGradient(listOf(Color.White.copy(.065f),Color.Transparent),
             endY=minOf(size.height,42.dp.toPx()))

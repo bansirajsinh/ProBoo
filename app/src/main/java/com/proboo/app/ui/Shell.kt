@@ -196,13 +196,13 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
 private fun FloatingTabs(active: Tab, open:(String)->Unit) {
     val haptic=LocalHapticFeedback.current
     val scale=LocalDensity.current.fontScale
-    val glass=listOf(Color(0x9D283461),Color(0xD3030513),Color(0x9F241B4B))
+    val glass=listOf(Color(0xB02A426C),Color(0xDB070D22),Color(0x9F241B4B))
     val rim=Brush.linearGradient(listOf(Color(0xA6E4EFFF),Color(0x28B6D8FF),
         Color(0x4CDAF5FF),Color(0x81CBB1FF)))
-    val accent=Color(0xFFD4FFBD)
+    val accent=Color(0xFFB7FFF0)
     val fg=Color(0xFFF0F7FF)
     val line=Color(0x9693A4ED)
-    val selected=listOf(Color(0x926378B6),Color(0x54243869))
+    val selected=listOf(Color(0x9265A5C2),Color(0x64425C9C))
     val short=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 490.dp }
     BoxWithConstraints(Modifier.padding(horizontal=14.dp,vertical=7.dp)
         .widthIn(max=520.dp).fillMaxWidth()

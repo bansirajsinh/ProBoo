@@ -9,6 +9,7 @@ local.properties
 *.keystore
 *.apk
 *.zip
+/ProBoo-Source-Code.zip.sha256
 captures/
 SCREENSHOTS/
 verification/

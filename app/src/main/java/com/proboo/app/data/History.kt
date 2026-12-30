@@ -65,7 +65,7 @@ class History @Inject constructor(
     }
 
     @Suppress("DEPRECATION")
-    suspend fun refresh() = withContext(Dispatchers.IO) {
+    suspend fun refresh(reuseRecent: Boolean = false) = withContext(Dispatchers.IO) {
         lock.withLock {
             if (!context.usageGranted()) return@withLock
             val dao = db.usage()
@@ -73,6 +73,8 @@ class History @Inject constructor(
             val now = System.currentTimeMillis()
             val today = now.date(zone)
             val mark = dao.mark()
+            if (reuseRecent && mark != null && mark.zone == zone.id &&
+                mark.updated.date(zone) == today && now - mark.updated in 0L until 20_000L) return@withLock
             // Re-read the open local day to absorb delayed events and reconcile process restarts.
             val from = if (mark == null || mark.zone != zone.id || mark.updated > now)
                 today.minusDays(6) else maxOf(mark.updated.date(zone), today.minusDays(6))
@@ -80,10 +82,12 @@ class History @Inject constructor(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
             ).map { it.activityInfo.packageName }.toSet() + setOf("android", "com.android.systemui")
             val events = context.getSystemService(UsageStatsManager::class.java)
-                .queryEvents(from.minusDays(1).midnight(zone), now) ?: return@withLock
+                .windowEvents(from.minusDays(1).midnight(zone), now, history = true) ?: return@withLock
+            val job = currentCoroutineContext()
             val changes = sequence {
                 val e = UsageEvents.Event()
                 while (events.hasNextEvent() && events.getNextEvent(e)) {
+                    job.ensureActive()
                     val kind = when (e.eventType) {
                         UsageEvents.Event.ACTIVITY_RESUMED -> Transition.RESUME
                         UsageEvents.Event.ACTIVITY_PAUSED -> Transition.PAUSE
@@ -95,10 +99,12 @@ class History @Inject constructor(
                     yield(UsageChange(e.timeStamp, kind, e.packageName.orEmpty()))
                 }
             }
+            val firstMidnight = from.midnight(zone)
             val rows = buildList {
                 for (span in timeline(changes, now)) {
                     if (span.pkg in ignore) continue
-                    var pos = maxOf(span.start, from.midnight(zone))
+                    job.ensureActive()
+                    var pos = maxOf(span.start, firstMidnight)
                     while (pos < span.end) {
                         val date = pos.date(zone)
                         val next = minOf(span.end, date.plusDays(1).midnight(zone))

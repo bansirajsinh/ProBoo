@@ -1,75 +1,115 @@
 package com.proboo.app.ui
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.Shader.TileMode.CLAMP
-import kotlin.math.roundToInt
+import android.graphics.SweepGradient
+import android.graphics.drawable.Drawable
 
-/** The app and the native limit window share the same opaque, offline backdrop.
- * Render only on a size change. A capped texture keeps each frame to one draw. */
-internal object DropletBackdrop {
-    fun render(width: Int, height: Int): Bitmap {
-        val scale = minOf(1f, 1280f / maxOf(width, height, 1))
-        val w = (width * scale).roundToInt().coerceAtLeast(1)
-        val h = (height * scale).roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(0xFF010105.toInt())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+/** Static glass artwork shared by Compose and the native limit window.
+ * Keep shader parameters, not a screen-sized bitmap or a live blur layer. */
+internal class DropletBackdrop : Drawable() {
+    private val layers = mutableListOf<Pair<Paint, (Canvas, Paint) -> Unit>>()
 
-        // Each lens has a dark core, blue dispersion and a narrow reflected light.
-        // Work in local coordinates so a wide window still has curved edges.
-        fun lens(x: Float, y: Float, rx: Float, ry: Float, tilt: Float, light: Float) {
-            canvas.save()
-            canvas.translate(w * x, h * y)
-            canvas.rotate(tilt)
-            val radius = rx * w
-            canvas.scale(1f, ry * h / radius)
-            paint.style = Paint.Style.FILL
-            paint.shader = RadialGradient(0f, 0f, radius,
-                intArrayOf(0xFF060821.toInt(), 0xFD070D37.toInt(), 0xFE010315.toInt(),
-                    0xFF000106.toInt(), 0xFF030731.toInt(), 0xFF17235B.toInt(),
-                    0xFF070A1E.toInt(), 0xFF010105.toInt(), 0xFF202035.toInt()),
-                floatArrayOf(0f, .31f, .54f, .65f, .736f, .807f, .875f, .985f, 1f), CLAMP)
-            canvas.drawCircle(0f, 0f, radius, paint)
-            // Offset the inner reflection from the rim to create a refracted crescent.
-            paint.shader = RadialGradient(-.09f * radius, -.05f * radius, .96f * radius,
-                intArrayOf(0x000C25FF, 0x000C25FF, 0x50283CED, 0x746C699F, 0x3041369E, 0x00120223),
-                floatArrayOf(0f, .77f, .847f, .917f, .96f, 1f), CLAMP)
-            canvas.drawCircle(0f, 0f, radius, paint)
-            paint.shader = LinearGradient(0f, (light - .71f) * radius, 0f, (light + .75f) * radius,
-                intArrayOf(0xC3000003.toInt(), 0x31000311, 0x00000410, 0xB3000006.toInt()), null, CLAMP)
-            canvas.drawCircle(0f, 0f, radius, paint)
-            paint.style = Paint.Style.STROKE
-            paint.shader = LinearGradient(0f, (light - .55f) * radius, 0f, (light + .59f) * radius,
-                intArrayOf(0x006D82FF, 0x348697DA, 0xEAF9FAFF.toInt(), 0x6DA9C3FF, 0x006080E1),
-                floatArrayOf(0f, .24f, .48f, .65f, 1f), CLAMP)
-            val hairline = (minOf(w, h) / 400f).coerceAtLeast(1f)
-            fun rim(thickness: Float, alpha: Int) {
-                paint.alpha = alpha
-                paint.strokeWidth = hairline * thickness
-                canvas.drawCircle(0f, 0f, radius - paint.strokeWidth / 2, paint)
+    override fun onBoundsChange(bounds: Rect) {
+        layers.clear()
+        if (bounds.isEmpty) return
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        val unit = minOf(w, h)
+        val line = unit / 400f
+        fun layer(paint: Paint, draw: (Canvas, Paint) -> Unit) {
+            layers.add(paint to draw)
+        }
+        fun ink() = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        layer(ink().apply {
+            shader = LinearGradient(0f, 0f, w * .64f, h,
+                intArrayOf(0xFF081331.toInt(), 0xFF060D22.toInt(), 0xFF0E1534.toInt(), 0xFF050C20.toInt()),
+                null, CLAMP)
+        }) { c, p -> c.drawRect(0f, 0f, w, h, p) }
+
+        // Midnight base, pools of indigo and blue, a small mint reflection.
+        fun light(x: Float, y: Float, radius: Float, rgb: Int) {
+            val cx = w * x
+            val cy = h * y
+            val r = unit * radius
+            layer(ink().apply {
+                shader = RadialGradient(cx, cy, r, rgb, rgb and 0x00FFFFFF, CLAMP)
+            }) { c, p -> c.drawCircle(cx, cy, r, p) }
+        }
+        light(.90f, .09f, .84f, 0xAD544CD2.toInt())
+        light(.04f, .49f, .83f, 0xA8225BC6.toInt())
+        light(.94f, .78f, .84f, 0x884C3BCA.toInt())
+        light(.17f, 1.04f, .62f, 0x6C0FAFBD)
+
+        fun drop(x: Float, y: Float, radius: Float, tint: Int) {
+            val cx = x * w
+            val cy = y * h
+            val r = unit * radius
+            fun circle(paint: Paint) = layer(paint) { c, p -> c.drawCircle(cx, cy, r, p) }
+            // Two offset light sources give the far edge its magnified band of colour.
+            circle(ink().apply {
+                shader = RadialGradient(cx, cy, r,
+                    intArrayOf(0x1605102A, 0x3D081438, 0x55050F2A, tint, 0x25163474, 0x757193DE),
+                    floatArrayOf(0f, .42f, .70f, .91f, .98f, 1f), CLAMP)
+            })
+            circle(ink().apply {
+                shader = LinearGradient(cx - .54f * r, cy - .84f * r, cx + .54f * r, cy + .84f * r,
+                    intArrayOf(0x718DAFFF, 0x0A6AA0FF, 0x30030920, 0x058BCBFF, 0x588DE5FF),
+                    floatArrayOf(0f, .13f, .52f, .82f, 1f), CLAMP)
+            })
+            val reflection = SweepGradient(cx, cy,
+                intArrayOf(0x1340BEFF, 0x918FE5FF.toInt(), 0x1F7CC2FF, 0x055681CE, 0x25B1CCFF,
+                    0xDAF2FAFF.toInt(), 0x3DB7D4FF, 0x086B67EC, 0x1340BEFF),
+                floatArrayOf(0f, .11f, .24f, .42f, .53f, .63f, .70f, .84f, 1f))
+            fun rim(weight: Float, opacity: Int) {
+                val paint = ink().apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = line * weight
+                    shader = reflection
+                    alpha = opacity
+                }
+                val inside = r - paint.strokeWidth * .5f
+                layer(paint) { c, p -> c.drawCircle(cx, cy, inside, p) }
             }
-            rim(10f, 14)
-            rim(4f, 34)
-            rim(1.65f, 70)
-            rim(.78f, 238)
-            paint.alpha = 255
-            canvas.restore()
+            rim(6f, 32)
+            rim(1.1f, 202)
+            // Limit the specular spot to its own small patch of glass.
+            val shine = ink().apply {
+                shader = RadialGradient(cx - r * .62f, cy - r * .63f, r * .13f,
+                    0x4ACEEAFF, 0x00AFCFFF, CLAMP)
+            }
+            layer(shine) { c, p ->
+                c.drawCircle(cx - r * .62f, cy - r * .63f, r * .13f, p)
+            }
         }
-
-        if (h >= w) {
-            lens(.055f, .47f, .80f, .45f, 4f, -.30f)
-            lens(-.32f, .18f, .91f, .68f, 8f, -.05f)
-            lens(1.18f, .99f, .76f, .34f, -18f, -.50f)
-        } else {
-            lens(.41f, .67f, .42f, .80f, -8f, -.40f)
-            lens(.03f, .28f, .53f, 1.12f, 12f, .02f)
-            lens(1.07f, .92f, .32f, .61f, -9f, -.40f)
+        drop(.93f, .095f, .37f, 0x562B67FF)
+        drop(-.07f, .49f, .46f, 0x52438CF8)
+        drop(.86f, .76f, .34f, 0x565B64FD)
+        if (h > w) {
+            drop(.825f, .346f, .072f, 0x414BCEDD)
+            drop(.18f, .875f, .11f, 0x4A25BFB5)
         }
-        return bitmap
     }
+
+    override fun draw(canvas: Canvas) {
+        val checkpoint = canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.clipRect(0, 0, bounds.width(), bounds.height())
+        for (i in layers.indices) {
+            val (paint, draw) = layers[i]
+            draw(canvas, paint)
+        }
+        canvas.restoreToCount(checkpoint)
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+    @Deprecated("Unused by Android")
+    override fun getOpacity() = PixelFormat.OPAQUE
 }

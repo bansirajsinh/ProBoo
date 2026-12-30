@@ -41,14 +41,16 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
     val total=usage.sumOf { it.ms }
     val yesterday=facts.byDay[today.minusDays(1)]?.sumOf { it.ms }
     val goal=profile.goal*60000L
-    val work=facts.work.filter { (it.finished ?: it.started).date()==today }.sumOf { it.elapsed }
-    val score=facts.scoreFor(today,profile,active)
+    val work=remember(facts, today) {
+        facts.work.sumOf { if ((it.finished ?: it.started).date() == today) it.elapsed else 0L }
+    }
+    val score=remember(facts, today, profile, active) { facts.scoreFor(today,profile,active) }
     val streak=remember(facts.activity, today) { streaks(facts.activity, today) }
-    val due=facts.tasks.filter {it.due.date()==today}
+    val due=remember(facts, today) { facts.tasks.filter {it.due.date()==today} }
     val scope=rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     val tracked=access.usage && usage.isNotEmpty()
-    val blocked=facts.blocks.count { it.at.date()==today }
+    val blocked=remember(facts, today) { facts.blocks.count { it.at.date()==today } }
     PullToRefreshBox(refreshing,onRefresh={
         refreshing=true
         scope.launch { vm.runAction { vm.history.refresh() }.join(); refreshing=false }
@@ -66,7 +68,7 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
                     }
                     Column(Modifier.weight(1f)) {
                         Heading("Routine library")
-                        Text("${RoutineIdeas.all.size} ideas · Add a habit or task", style = fonts.bodySmall,
+                        Text("Browse ideas for habits and tasks", style = fonts.bodySmall,
                             color = colors.onSurfaceVariant)
                     }
                     Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
@@ -85,7 +87,7 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
                 val fraction by animateFloatAsState(if(tracked) (total.toFloat()/goal.coerceAtLeast(1L)).coerceAtMost(1f) else 0f,tween(300))
                 val seconds by animateIntAsState((total/1000).toInt(),tween(300))
                 Dial(listOf(fraction to if(total<=goal)colors.primary else colors.error),
-                    Modifier.align(Alignment.CenterHorizontally).widthIn(max=238.dp).fillMaxWidth().padding(8.dp)) {
+                    Modifier.align(Alignment.CenterHorizontally).widthIn(max=210.dp).fillMaxWidth().padding(8.dp)) {
                     Column(Modifier.fillMaxWidth(.78f),horizontalAlignment=Alignment.CenterHorizontally) {
                         Text(if(tracked) duration(seconds*1000L) else "—",
                             style=if(LocalDensity.current.fontScale<=1.15f)fonts.displaySmall else fonts.titleLarge,

@@ -29,6 +29,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.ensureActive
+import com.proboo.app.data.windowEvents
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
 
@@ -81,7 +85,10 @@ class LimitRepository @Inject constructor(
     val blocks = dao.blocks()
     private val usageAvailable = MutableStateFlow(false)
     val hasUsageAccess = usageAvailable.asStateFlow()
-    private val icons = LruCache<String, ImageBitmap>(64)
+    private val icons = LruCache<String, ImageBitmap>(24)
+    private val inventoryLock = Mutex()
+    private var loadedAt: Long? = null
+    fun trimIcons() = icons.evictAll()
     internal val clock = flow {
         while (true) {
             emit(ZonedDateTime.now())
@@ -179,8 +186,18 @@ class LimitRepository @Inject constructor(
 
     private fun launcherApps() = resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
 
-    suspend fun refresh() = withContext(Dispatchers.IO) {
+    suspend fun refresh(force: Boolean = false) = withContext(Dispatchers.IO) {
         usageAvailable.value = runCatching { context.usageGranted() }.getOrDefault(false)
+        inventoryLock.withLock {
+            val tick = android.os.SystemClock.elapsedRealtime()
+            if (!force && loadedAt?.let { tick - it in 0L until 30_000L } == true) return@withLock
+            refreshInventory()
+            loadedAt = tick
+        }
+    }
+
+    private suspend fun refreshInventory() {
+        val job = kotlinx.coroutines.currentCoroutineContext()
         val excluded = protectedApps()
         available.value = launcherApps().asSequence()
             .filter { it.activityInfo.enabled && it.activityInfo.exported &&
@@ -188,10 +205,14 @@ class LimitRepository @Inject constructor(
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName !in excluded && safeName(it.activityInfo.packageName) }
             .map {
+                job.ensureActive()
                 val pkg = it.activityInfo.packageName
                 InstalledApp(pkg, runCatching { it.loadLabel(pm).toString() }.getOrDefault(pkg))
             }.sortedBy { it.label.lowercase() }.toList()
-        icons.evictAll()
+        if (icons.size() > 0) {
+            val installed = available.value.mapTo(hashSetOf()) { it.pkg }
+            icons.snapshot().keys.filterNot(installed::contains).forEach { icons.remove(it) }
+        }
     }
 
     // Re-check protected roles at every admission and immediately before the Home action.
@@ -216,7 +237,7 @@ class LimitRepository @Inject constructor(
                 val start = maxOf(now - (if (recoveringVisit) 86_400_000L else 65_000L), since)
                 if (start >= now) return@runCatching null
                 val stream = context.getSystemService(UsageStatsManager::class.java)
-                    ?.queryEvents(start, now) ?: return@runCatching null
+                    ?.windowEvents(start, now, history = false, allowReturn = allowReturn) ?: return@runCatching null
                 val latest = ForegroundEvidence(previous, since, allowReturn)
                 val event = UsageEvents.Event()
                 while (stream.hasNextEvent() && stream.getNextEvent(event)) {

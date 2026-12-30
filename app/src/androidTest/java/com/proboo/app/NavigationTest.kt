@@ -13,7 +13,9 @@ class NavigationTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
     private fun matching(text:String)=hasText(text) or hasContentDescription(text)
     private fun waitFor(label:String) = ui.waitUntil(30000) {
-        ui.onAllNodes(matching(label)).fetchSemanticsNodes().isNotEmpty()
+        // A singleTop shortcut can briefly pause the Activity between frames.
+        // Keep polling for the requested label during that window.
+        ui.onAllNodes(matching(label)).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
     }
     private fun tap(label:String) {
         waitFor(label)
