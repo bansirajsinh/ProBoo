@@ -2,6 +2,9 @@ package com.proboo.app
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.os.Build
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -33,7 +36,28 @@ class NavigationTest {
             check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))
         }
     }
+    private fun checkBrand() {
+        val context = ui.activity
+        val launcher = context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val layers = mutableListOf(launcher, requireNotNull(context.getDrawable(R.drawable.ic_notification)))
+        if (Build.VERSION.SDK_INT >= 33) layers.add(requireNotNull(launcher.monochrome))
+        val sheet = Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        layers.forEachIndexed { index, drawable ->
+            val left = if (index == 0) 0 else 256 + (index - 1) * 128
+            val size = if (index == 0) 256 else 128
+            drawable.setBounds(left, 0, left + size, size)
+            drawable.draw(canvas)
+            check((left until left + size).any { x ->
+                (0 until size).any { y -> sheet.getPixel(x, y) ushr 24 != 0 }
+            }) { "Invisible brand asset $index" }
+        }
+        File(context.getExternalFilesDir(null), "Brand.png").outputStream().use {
+            check(sheet.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
     @Test fun navigateWithoutSpecialAccess() {
+        checkBrand()
         ui.waitUntil(30000) {
             ui.onAllNodes(matching("Skip setup") or matching("Home")).fetchSemanticsNodes().isNotEmpty()
         }
@@ -88,6 +112,20 @@ class NavigationTest {
         tap("Daily planner")
         waitFor("Tomorrow")
         snapshot("Planner")
+        tap("Previous day")
+        waitFor("Today")
+        tap("Next day")
+        waitFor("Tomorrow")
+        if (ui.onAllNodes(hasText("Routine library")).fetchSemanticsNodes().isNotEmpty()) {
+            tap("Routine library")
+            waitFor("Work from home")
+            goBack()
+            waitFor("Tomorrow")
+            ui.onAllNodes(hasContentDescription("Plan at ", substring = true) and hasClickAction())
+                .onFirst().performClick()
+            waitFor("New habit")
+            tap("Close")
+        }
         tap("Manage")
         waitFor("Today's routine")
         snapshot("Habits")

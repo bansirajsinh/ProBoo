@@ -14,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,8 +67,12 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
                     when(index) {
                         0,8 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp),
                             verticalArrangement=Arrangement.spacedBy(18.dp,Alignment.CenterVertically)) {
-                            Image(painterResource(R.drawable.mark),null,Modifier.size(96.dp)
-                                .background(androidx.compose.ui.graphics.Color(0xFF0B1014),MaterialTheme.shapes.large))
+                            Box(Modifier.size(88.dp).background(Brush.linearGradient(listOf(
+                                Color(0xFF343480), Color(0xFF101D45), Color(0xFF030E22))), MaterialTheme.shapes.large)
+                                .border(1.dp, Color(0x508CDFFF), MaterialTheme.shapes.large),
+                                contentAlignment = Alignment.Center) {
+                                Image(painterResource(R.drawable.mark), "ProBoo", Modifier.fillMaxSize().scale(1.44f))
+                            }
                             Heading(titles[index])
                             Text(if(index==0)"Own your time.\nDesign your day." else "One thing\nat a time.",style=fonts.displayMedium)
                             Hint(if(index==0)"Set boundaries for distracting apps, turn focused work into extra minutes and keep your tasks together. Everything stays on this phone."

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512" role="img" aria-label="ProBoo">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="30" y1="17" x2="72" y2="87">
+      <stop stop-color="#343480"/><stop offset=".5" stop-color="#101D45"/><stop offset="1" stop-color="#030E22"/>
+    </linearGradient>
+    <linearGradient id="sea" gradientUnits="userSpaceOnUse" x1="37" y1="29" x2="72" y2="73">
+      <stop stop-color="#D0FFF0"/><stop offset=".5" stop-color="#68F4D1"/><stop offset="1" stop-color="#20CBB9"/>
+    </linearGradient>
+    <linearGradient id="iris" gradientUnits="userSpaceOnUse" x1="40" y1="43" x2="53" y2="79">
+      <stop stop-color="#40EEDD"/><stop offset=".5" stop-color="#31ACFF"/><stop offset="1" stop-color="#7366FF"/>
+    </linearGradient>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="43" y1="28" x2="68" y2="71">
+      <stop stop-color="#78FBDF"/><stop offset=".5" stop-color="#48D9ED"/><stop offset="1" stop-color="#3C74F8"/>
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="url(#bg)"/>
+  <path d="M32,76 V50.2 C32,37 42,28 55.5,28 C63.2,28 69.4,30.6 73.8,36 L54,55.8 L44,45.8 V68 Q44,72 41,74 L35.5,78 Q32,80.5 32,76 Z" fill="url(#sea)" fill-rule="evenodd"/>
+  <path d="M48,56 L54,62 Q77,39 77,39 C84,55.5 72,73 55.3,73 H48 Z" fill="url(#iris)" fill-rule="evenodd"/>
+  <path d="M32,76 V51 Q32,44 44,45.8 V68 Q44,72 41,74 L35.5,78 Q32,80.5 32,76 Z" fill="url(#sky)" fill-rule="evenodd"/>
+</svg>

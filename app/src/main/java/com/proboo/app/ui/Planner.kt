@@ -1,13 +1,15 @@
 package com.proboo.app.ui
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +18,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -31,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proboo.app.data.*
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -127,85 +131,78 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned { targets.parent = it }
         .pointerInput(dayKey) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = { at ->
-                    val habit = targets.source(at)
-                    if (habit != null) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        pointer = at
-                        dragging = habit
-                    }
-                },
-                onDrag = { change, _ ->
-                    if (dragging != null) {
-                        change.consume()
+            // Let taps and ordinary swipes through. After a hold on a habit,
+            // take movement before the nested list or page can start scrolling.
+            awaitEachGesture {
+                // Finish the down event in Main so a child click cannot cancel the hold.
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val habit = targets.source(down.position) ?: return@awaitEachGesture
+                val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                pointer = held.position
+                dragging = habit
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.singleOrNull() ?: break
+                        if (change.id != down.id || change.isConsumed) break
                         pointer = change.position
+                        val released = change.changedToUpIgnoreConsumed()
+                        change.consume()
+                        if (released) {
+                            targets.target(pointer, timeline)?.let { drop(habit, it) }
+                            break
+                        }
                     }
-                },
-                onDragCancel = { dragging = null },
-                onDragEnd = {
-                    val habit = dragging
-                    val index = targets.target(pointer, timeline)
+                } finally {
                     dragging = null
-                    if (habit != null && index != null) drop(habit, index)
                 }
-            )
+            }
         }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(gutter),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ dayKey = day.minusDays(1).toString() }, enabled = day > today) {
-                    Icon(Icons.Rounded.ChevronLeft, "Previous day")
-                }
-                Surface(onClick = {
-                    DatePickerDialog(context, { _, year, month, date ->
-                        dayKey = LocalDate.of(year, month + 1, date).toString()
-                    }, day.year, day.monthValue - 1, day.dayOfMonth).apply {
-                        datePicker.minDate = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    }.show()
-                }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), color = colors.surface) {
-                    Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(when (day) {
-                            today -> "Today"
-                            today.plusDays(1) -> "Tomorrow"
-                            else -> day.format(DateTimeFormatter.ofPattern("EEEE"))
-                        }, style = fonts.titleMedium)
-                        Text(day.format(DateTimeFormatter.ofPattern("MMM d, yyyy")),
-                            style = fonts.labelMedium, color = colors.primary)
+            PlannerDates(today, day) { dayKey = it.toString() }
+            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Habits", Modifier.weight(1f), style = fonts.titleMedium)
+                    TextButton({ open("habits") }) { Text("Manage") }
+                    IconButton({ editId = 0L }, Modifier.plannerGlass(24, selected = true)) {
+                        Icon(Icons.Rounded.Add, "Create a habit", tint = colors.primary)
                     }
                 }
-                IconButton({ dayKey = day.plusDays(1).toString() }) {
-                    Icon(Icons.Rounded.ChevronRight, "Next day")
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Habits", Modifier.weight(1f), style = fonts.titleMedium)
-                TextButton({ open("habits") }) { Text("Manage") }
-                FilledTonalIconButton({ editId = 0L }) { Icon(Icons.Rounded.Add, "Create a habit") }
-            }
-            if (routine.habits.isEmpty()) {
-                Hint("Add a habit, then place it on your day.")
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(routine.habits, key = { it.id }) { habit ->
-                        val active = current?.id == habit.id
-                        Surface(onClick = { selected = if (active) null else habit.id },
-                            modifier = Modifier.dragSource(targets, "tray-${habit.id}", habit)
-                                .semantics { this.selected = active },
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (active) colors.primaryContainer else colors.surface) {
-                            Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp),
+                if (routine.habits.isEmpty()) {
+                    Row(Modifier.fillMaxWidth().plannerGlass(18).clickable { open("library") }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.AutoStories, null, tint = colors.secondary)
+                        Column(Modifier.weight(1f)) {
+                            Text("Routine library", style = fonts.titleSmall)
+                            Text("Choose a habit for your day", style = fonts.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
+                    }
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(routine.habits, key = { it.id }) { habit ->
+                            val active = current?.id == habit.id
+                            Row(Modifier.dragSource(targets, "tray-${habit.id}", habit)
+                                .plannerGlass(18, active).clickable { selected = if (active) null else habit.id }
+                                .semantics { this.selected = active }.heightIn(min = 52.dp).padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.DragIndicator, null, tint = colors.primary)
+                                Icon(if (active) Icons.Rounded.Check else Icons.Rounded.DragIndicator,
+                                    null, tint = colors.primary)
                                 Text(habit.name, style = fonts.titleSmall, modifier = Modifier.widthIn(max = 180.dp),
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
+                    Text(if (current == null) "Hold and drag a habit, or tap a habit and a time."
+                        else "Choose a time for ${current.name}. Tap again to cancel.",
+                        style = fonts.bodySmall, color = colors.onSurfaceVariant)
                 }
-                Hint(if (current == null) "Hold and drag a habit onto a time, or tap a habit and then a time."
-                    else "Choose a time for ${current.name}. Tap the habit again to cancel.")
             }
+            PlanHeading("Timeline", "30 min")
             LazyRow(state = timeline, modifier = Modifier.fillMaxWidth()
                 .onGloballyPositioned { targets.strip = it },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,49 +211,61 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                     val first = scheduled.firstOrNull()
                     val active = highlighted == index
                     val time = habitTime(index * 30)
-                    Surface(onClick = {
-                        if (current == null) slotChoice = index else place(current, index)
-                    }, modifier = Modifier.width(134.dp).heightIn(min = 112.dp),
-                        color = when {
-                            active -> colors.primaryContainer
-                            first != null -> colors.primary.copy(alpha = .11f)
-                            else -> colors.surface
-                        }, border = BorderStroke(if (active) 2.dp else 1.dp,
-                            if (active || first != null) colors.primary else colors.outlineVariant),
-                        shape = RoundedCornerShape(20.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(time, style = fonts.titleSmall, color = colors.primary)
-                            if (first == null) Icon(Icons.Rounded.Add, "Plan at $time",
-                                Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-                            scheduled.forEach { record ->
-                                Row(Modifier.dragSource(targets, "slot-${record.habit.id}", record.habit)
-                                    .fillMaxWidth().heightIn(min = 48.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.DragIndicator, null, Modifier.size(16.dp))
-                                    Text(record.habit.name, style = fonts.bodySmall,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
+                    Column(Modifier.width(122.dp).plannerGlass(21, active || first != null)
+                        .clickable {
+                            if (current == null) slotChoice = index else place(current, index)
+                        }.heightIn(min = 112.dp).padding(horizontal = 10.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(time, style = fonts.titleSmall, color = if (active || first != null) colors.primary
+                            else colors.onSurface, textAlign = TextAlign.Center)
+                        if (first == null) {
+                            Icon(Icons.Rounded.Add, "Plan at $time",
+                                Modifier.size(42.dp).plannerGlass(22, active).padding(10.dp),
+                                tint = if (active) colors.primary else colors.secondary)
+                        }
+                        scheduled.forEach { record ->
+                            Row(Modifier.dragSource(targets, "slot-${record.habit.id}", record.habit)
+                                .fillMaxWidth().heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.DragIndicator, null, Modifier.size(16.dp))
+                                Text(record.habit.name, style = fonts.bodySmall,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 12, 18, 24, 30, 36, 42, 47).forEach { index ->
-                    OutlinedButton({ scope.launch { timeline.animateScrollToItem(index) } }) {
-                        Text(habitTime(index * 30))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(listOf(0, 12, 18, 24, 30, 36, 42, 47)) { index ->
+                    val label = habitTime(index * 30)
+                    val here by remember(index) { derivedStateOf { timeline.firstVisibleItemIndex == index } }
+                    Box(Modifier.plannerGlass(26, here).clickable {
+                        scope.launch { timeline.animateScrollToItem(index) }
+                    }.semantics { contentDescription = "Jump to $label" }
+                        .heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(label, color = if (here) colors.primary else colors.onSurfaceVariant, style = fonts.labelLarge)
                     }
                 }
             }
             Panel {
-                Heading("Day plan  ·  ${list.size}")
-                if (list.isEmpty()) Hint("Choose a habit above to start planning.")
+                PlanHeading("Day plan", "${list.size} scheduled")
+                if (list.isEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Symbol(Icons.AutoMirrored.Rounded.EventNote)
+                        Hint(if (routine.habits.isEmpty()) "Add a habit with + or choose one from the library."
+                            else "Choose a time above to place your first habit.", Modifier.weight(1f))
+                    }
+                }
                 list.forEach { entry ->
                     val h = entry.habit
                     val alert = entry.alert
                     val custom = routine.override(h.id, day) != null
                     val label = habitTime(entry.minute)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().plannerGlass(18).padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.dragSource(targets, "row-${h.id}", h).weight(1f)
                             .clip(RoundedCornerShape(14.dp)).clickable {
                                 selected = h.id
@@ -286,8 +295,9 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                 }
                 HabitPermissionHint(vm, list.any { it.alert.remind }, list.any { it.alert.ring }, open)
             }
-            Hint("One time per habit per day. Moving or removing a habit here changes only the selected date. " +
-                "Use Edit for its daily default and alerts.")
+            if (routine.habits.isNotEmpty()) Text(
+                "Moving a habit changes this date only. Edit its daily time and alerts with the pencil.",
+                style = fonts.bodySmall, color = colors.onSurfaceVariant)
         }
         dragging?.let { h ->
             val hover = highlighted
@@ -307,7 +317,10 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
             title = { Text("Plan at ${habitTime(index * 30)}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (routine.habits.isEmpty()) Hint("Create a habit first, then choose its time.")
+                    if (routine.habits.isEmpty()) {
+                        Hint("Save a habit, then tap a time to schedule it.")
+                        TextButton({ slotChoice = null; editId = 0L }) { Text("New habit") }
+                    }
                     routine.habits.forEach { habit ->
                         val m = routine.minute(habit.id, day)
                         TextButton({ place(habit, index) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

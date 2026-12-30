@@ -126,7 +126,11 @@ internal class LimitAlert(private val service: LimitService, private val scope: 
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 6.dp)
-            addView(ImageView(service).apply { setImageResource(com.proboo.app.R.drawable.mark) },
+            addView(ImageView(service).apply {
+                setImageResource(com.proboo.app.R.drawable.mark)
+                scaleX = 1.45f
+                scaleY = 1.45f
+            },
                 LinearLayout.LayoutParams(24.dp, 24.dp))
             addView(TextView(service).apply {
                 text = if (expanded) "PROBOO   ·   APP LIMITS" else "PROBOO"

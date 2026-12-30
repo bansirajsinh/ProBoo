@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="brand/proboo.svg" width="96" height="96" alt="ProBoo">
+
 # ProBoo
 
 **Own your time. Design your day.**
@@ -11,7 +13,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
     <img src="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml/badge.svg" alt="ProBoo Android CI" />
   </a>
   <a href="https://github.com/bansirajsinh/ProBoo/releases/latest">
-    <img src="https://img.shields.io/badge/Version-5.0.5-8CE94C?style=flat" alt="Version 5.0.5" />
+    <img src="https://img.shields.io/badge/Version-5.0.6-8CE94C?style=flat" alt="Version 5.0.6" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
@@ -20,7 +22,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
 </p>
 
 <p>
-  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.5)</strong></a>
+  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.6)</strong></a>
 </p>
 
 </div>
@@ -29,6 +31,8 @@ A personal, offline-first Android productivity app for intentional screen time, 
 
 ## Highlights
 
+- **Daily Planner (v5.0.6)** — Tap the calendar on Home to plan tomorrow. Choose a date on the glass strip, pick a habit from the library and drag it onto the half-hour timeline. You can also tap a habit and then a time. The day plan shows what changed for that date.
+- **New ProBoo icon** — A mint and blue P with a checkmark in the cutout. Includes a monochrome version for themed launchers and a compact notification symbol.
 - **Lighter monitoring (v5.0.5)** — Repeated in-app window changes can skip device-state queries. On Android 15 and later, the monitor requests only the activity and lock events it needs. Automatic cutoff timers and protected-app checks remain in place.
 - **Faster returns** — Quick visits reuse recent app lists and usage summaries. Optional dashboard work stops when ProBoo leaves the screen. Pull down on Home for fresh usage data.
 - **Glass controls** — Midnight blue, indigo and mint gradients, large translucent droplets and a swipe control that tracks the original touch even when Android combines several movement events.
@@ -51,7 +55,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
 | **Home Dashboard** | Daily screen-time ring vs. yesterday, **Routine library**, quick actions (**Start focus**, **Add task**, quick alarm clock), pending tasks, next ringing alarm, next scheduled habit, most-used apps, 7-day trend, daily score, and active streak. |
 | **App Limits** | Search, filter, and sort installed apps with 6 modes (**Combined**, **Session**, **Strict daily lock**, **Daily time**, **Schedule**, **Focus only**), **free hours**, cooldown countdowns, **Next visit** projections, continuous opening intervals, **Check this rule** live testing, essential-app exemptions, and full-screen glass limit locks. |
 | **Focus & Reward Wallet** | Work/break/custom timers and stopwatch, optional ambient sound, productive-app foreground tracking, lock-screen-safe `FocusAlarmActivity`, atomic Room reward credit claims, daily caps, expiration tracking, and single-visit bonus passes for eligible locked apps. |
-| **Habits & Tomorrow Planner** | Routine groups (*Morning*, *Anytime*, *Evening*), daily times or calendar-only entries, Home check-ins, 4-week heatmap, current/best streaks, and a horizontal midnight–11:30 PM (48 half-hour slots) planner with drag-and-drop, tap-to-place, per-date overrides, and one-tap undo. |
+| **Habits & Daily Planner** | Routine groups (*Morning*, *Anytime*, *Evening*), daily times or calendar-only entries, Home check-ins, 4-week heatmap, current/best streaks, and a horizontal midnight–11:30 PM (48 half-hour slots) planner with drag-and-drop, tap-to-place, per-date overrides, and one-tap undo. |
 | **Tasks & Quick Alarms** | CRUD tasks with checklists/subtasks, recurrence, independent reminders and ringing alarms, quick alarm creation, 5-minute notification warning + full-screen alarm at the scheduled time, **Universal alarm sound** picker, in-call silencing, snooze, and a **12/24-hour** clock toggle. |
 | **Analytics & Export** | Today, yesterday, 7/30-day, month, year, and custom ranges; category ring, app rankings, trend bars, hourly heatmap, achievement badges, explicit 60-year usage projection, and **CSV export** (`date,package,foreground_ms,openings,longest_session_ms`). |
 | **Profile & Controls** | Optional profile fields (name, role/course, school/workplace, intention), daily rotating Home quote, **Daily motivation** (on by default in the morning), **Permission centre** with troubleshooting checks, and one-tap permanent data wipe. |
@@ -130,7 +134,7 @@ Every sensitive permission is optional and controlled inside **Settings → Perm
 ## Getting Started
 
 ### Install Latest Release
-Download **`ProBoo-v5.0.5.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
+Download **`ProBoo-v5.0.6.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
 
 ### Build & Run in Android Studio
 1. Clone this repository:
@@ -175,6 +179,18 @@ adb shell am start -n com.proboo.app/.MainActivity
 
 ---
 
+## Publishing a new version
+
+For each finished version, push the tested source and `ProBoo.apk.sha256` to `master`. Keep the versioned APK and its matching checksum in the project root. Use the same signing identity for upgrades. Include the APK's SHA-256 in the release notes.
+
+Run these commands from the repository root with your existing GitHub credentials. The draft step uploads the versioned APK and checksum. The publish step checks both files against the GitHub digests, creates the version tag at the pushed commit and sets the release as **Latest**.
+
+```powershell
+./scripts/Publish-ProBoo.ps1 -Stage check
+./scripts/Publish-ProBoo.ps1 -Stage draft -NotesPath .build-local/release-notes.md
+./scripts/Publish-ProBoo.ps1 -Stage publish -NotesPath .build-local/release-notes.md
+```
+
 ## Privacy & Data Safety
 
 - All data is stored locally in app-private **Room** (`proboo_database`) and **DataStore** (`preferences`).
@@ -187,7 +203,7 @@ adb shell am start -n com.proboo.app/.MainActivity
 ## License & Attribution
 
 - **Font:** [Manrope](licenses/Manrope-OFL.txt) bundled under the SIL Open Font License.
-- **Version:** `5.0.5` (`versionCode 25`) — Personal testing build.
+- **Version:** `5.0.6` (`versionCode 27`) — Personal testing build.
 
 <div align="center">
 
