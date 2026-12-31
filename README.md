@@ -29,6 +29,14 @@ A personal, offline-first Android productivity app for intentional screen time, 
 
 ---
 
+## ProBoo for Windows 11
+
+[Download the Windows EXE](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.0.0/ProBoo-Windows-v6.0.0.exe) · [Windows release](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.0.0) · [Setup and source](windows/README.md)
+
+Keep notes, tasks and habits in their own local workspace. Pin a list or a single item to your desktop, then create, edit, check off and remove items from the transparent widgets. The Windows app has a separate release. Android v6 remains the Latest download.
+
+![ProBoo Windows widgets on a sample background](windows/WidgetsPreview.png)
+
 ## New in v6.0.0
 
 - **Notes** — Tap Notes in the bottom bar to write, search or pin an entry. Use All notes, Pinned, By date or Trash to find it again. Choose a date to see it alongside tasks in the calendar and daily plan. The bell opens a task you can adjust and save as a reminder. Notes save on this device. Restore a deleted note from Trash or delete it permanently there.

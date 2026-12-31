@@ -16,4 +16,5 @@ verification/
 ProBoo-v*.apk.sha256
 *.md
 !/README.md
+!/windows/README.md
 /ProBoo-Logo/
