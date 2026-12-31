@@ -54,16 +54,20 @@ namespace ProBoo {
                 IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom});
             var header=Docked(p,Gap(new DockPanel(),0,0,0,10),Dock.Top);
             Docked(header,IconButton(CloseIcon,"Remove widget and keep items",()=>Host.TogglePin(kind,id),White,29,13),Dock.Right);
-            Docked(header,IconButton(Add,"New "+Noun(kind),()=>Host.EditItem(kind,null,id!=""),White,30,17),Dock.Right);
+            if(kind==Kind.Motivation)
+                Docked(header,IconButton(Add,"Save reading as note",Host.SaveReading,White,30,17),Dock.Right);
+            else Docked(header,IconButton(Add,"New "+Noun(kind),()=>Host.EditItem(kind,null,id!=""),White,30,17),Dock.Right);
+            if(kind==Kind.Tasks || kind==Kind.Habits)
+                Docked(header,IconButton("\uE8F1","Routine library",()=>Host.Main.ShowLibrary(kind,this),White,30,15),Dock.Right);
             var drag=Put(header,new Border { Background=Paint("#01FFFFFF"),Cursor=Cursors.SizeAll,ToolTip="Drag to move",
-                Child=Row(Ico(Glyph(kind),16,White),Gap(Txt(id==""?kind.ToString():"Sticky "+Noun(kind),16,White,true),9))});
+                Child=Row(Ico(Glyph(kind),16,White),Gap(Txt(kind==Kind.Motivation?"Daily motivation":id==""?kind.ToString():"Sticky "+Noun(kind),16,White,true),9))});
             drag.MouseLeftButtonDown+=(o,e)=> {
                 if(e.ButtonState==MouseButtonState.Pressed) {DragMove();SaveBounds();}
             };
             var footer=Docked(p,Gap(new DockPanel(),0,8,13),Dock.Bottom);
             layer=Docked(footer,IconButton(PinIcon,"Keep above windows",()=>Change(v=>v.Above=!v.Above),White,29,14),Dock.Right);
             shade=Docked(footer,IconButton("\uE706","Toggle contrast for bright wallpaper",()=>Change(v=>v.Shade=!v.Shade),White,29,15),Dock.Right);
-            Docked(footer,Gap(IconButton("\uE8A7","Open "+kind,()=>Host.Open(kind),White,28,14),0,0,5),Dock.Left);
+            Docked(footer,Gap(IconButton("\uE8A7","Open "+kind,()=>Host.Open(kind==Kind.Motivation?Kind.Notes:kind),White,28,14),0,0,5),Dock.Left);
             Put(footer,count);
             scroll=Scroll(contents);Put(p,scroll);
             var grip=new Thumb {Width=25,Height=25,Margin=new Thickness(0,0,5,5),Cursor=Cursors.SizeNWSE,
@@ -130,6 +134,15 @@ namespace ProBoo {
             shade.ToolTip=pin.Shade?"Use transparent glass":"Add contrast for bright wallpaper";
             background.Background=Paint(pin.Shade?"#AD101013":"#01FFFFFF");
             contents.Children.Clear();
+            if(kind==Kind.Motivation) {
+                var now=DateTime.Now;
+                var reading=Library.Current(now);
+                var quote=Put(contents,Gap(Para(reading.Display,18,White),0,4));
+                quote.FontWeight=FontWeights.SemiBold;
+                Put(contents,Gap(Para(reading.Credit,13,White),0,12));
+                count.Text=now.Hour>=8 && now.Hour<20?"Next at 8 PM":"Next at 8 AM";
+                return;
+            }
             var all=Db.Data.Browse(kind,"All","",DateTime.Today).Where(e=>id=="" || id==e.Id).ToList();
             if(all.Count==0) {
                 var b=Btn("New "+Noun(kind),()=>Host.EditItem(kind,null,false),Add);

@@ -200,8 +200,8 @@ namespace ProBoo {
         readonly string shortcut=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),StartupName);
         public Preferences(Controller host,Window owner):base(host) {
             Title="ProBoo settings";Owner=owner;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-            Width=486;Height=510;ResizeMode=ResizeMode.NoResize;
-            var p=Col();var root=Ocean();Content=root;Put(root,Gap(p,26,20,26,22));
+            Width=492;Height=Math.Min(593,SystemParameters.WorkArea.Height-18);ResizeMode=ResizeMode.NoResize;
+            var p=Col();var root=Ocean();Content=root;Put(root,Scroll(Gap(p,26,20,26,22)));
             var header=Put(p,new DockPanel());
             Docked(header,IconButton(CloseIcon,"Close",Close),Dock.Right);
             Drag(this,Put(header,Txt("Settings",25,White,true)));
@@ -227,6 +227,15 @@ namespace ProBoo {
             };
             Put(p,Gap(launch,0,24));
             Put(p,Gap(Para("Restore desktop widgets and reminders at sign-in. Keep the executable in the same folder when this is enabled.",13),0,11));
+            Button daily=null;
+            Action refreshDaily=()=>{
+                daily.Content=Row(Ico(host.Db.Data.DailyAlerts?Check:Add,16,Mint),Gap(Txt("Daily motivation notifications",14,White,true),10));
+                PickColor(daily,host.Db.Data.DailyAlerts);
+                daily.ToolTip=host.Db.Data.DailyAlerts?"Turn off motivation reminders":"Turn on motivation reminders";
+            };
+            daily=Btn("Daily motivation notifications",()=>{host.Update(d=>d.DailyAlerts=!d.DailyAlerts);refreshDaily();});
+            refreshDaily();Put(p,Gap(daily,0,18));
+            Put(p,Gap(Para("A new reading at 8 AM and 8 PM. Keep ProBoo running in the tray to receive notifications.",13),0,8));
             Put(p,Gap(Txt("Your desktop",15,White,true),0,21));
             Put(p,Gap(Para("Drag the widget header to move it. Pull the lower-right corner to resize. The × button removes a widget and keeps its items.",13),0,8));
             Put(p,Gap(Btn("Show my widgets",()=>{
@@ -234,7 +243,7 @@ namespace ProBoo {
             },Widgets),0,13)).IsEnabled=Host.Windows.Count>0;
             Put(p,Gap(Txt("Saved locally in %LOCALAPPDATA%\\ProBoo",13,Soft),0,23));
             Put(p,Gap(Para("Ctrl+N creates an item. Ctrl+F searches. Ctrl+1, 2 or 3 switches sections.",13),0,7));
-            Put(p,Gap(Row(Txt("ProBoo for Windows  ·  6.0.0",12,Dim),Gap(Btn("Exit ProBoo",()=>{Close();Host.Exit();}),34)),0,24));
+            Put(p,Gap(Row(Txt("ProBoo for Windows  ·  6.1.0",12,Dim),Gap(Btn("Exit ProBoo",()=>{Close();Host.Exit();}),34)),0,24));
         }
     }
 }

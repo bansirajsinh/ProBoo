@@ -16,7 +16,7 @@ namespace ProBoo {
         protected const string White="#F3F7FF", Soft="#B2C2D9", Dim="#95A8C6", Mint="#80F2D6", Blue="#90CFFF", Lilac="#C5B2FF", Red="#FFAFB8", Clear="#00FFFFFF";
         protected const string Add="\uE710", Edit="\uE70F", Del="\uE74D", CloseIcon="\uE711", PinIcon="\uE718", Pinned="\uE840",
             Check="\uE73E", StarIcon="\uE734", StarOn="\uE735", DateIcon="\uE787", Widgets="\uE7F4", Gear="\uE713", Alarm="\uEA8F", Restore="\uE7A7", Clock="\uE917";
-        public static string Glyph(Kind k) { return k==Kind.Notes ? "\uE70B" : k==Kind.Tasks ? "\uE73A" : "\uE895"; }
+        public static string Glyph(Kind k) { return k==Kind.Motivation ? "\uE8BD" : k==Kind.Notes ? "\uE70B" : k==Kind.Tasks ? "\uE73A" : "\uE895"; }
         public static string Noun(Kind k) { return k==Kind.Notes?"note":k==Kind.Tasks?"task":"habit"; }
         public static string Ink(Kind k) { return k==Kind.Notes ? Lilac : k==Kind.Tasks ? Blue : Mint; }
         protected readonly Controller Host;

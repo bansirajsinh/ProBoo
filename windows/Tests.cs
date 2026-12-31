@@ -111,7 +111,7 @@ namespace ProBoo {
                     new GradientStop(Color.FromRgb(23,84,104),0.45),
                     new GradientStop(Color.FromRgb(51,32,85),1)
                 };
-                dc.DrawRectangle(new LinearGradientBrush(stops,24),null,new Rect(0,0,1150,460));
+                dc.DrawRectangle(new LinearGradientBrush(stops,24),null,new Rect(0,0,1520,460));
                 int i=0;
                 foreach(Kind kind in Enum.GetValues(typeof(Kind))) {
                     var w=host.Windows[kind+"/"];w.Width=350;w.Height=380;Layout(w);
@@ -120,7 +120,7 @@ namespace ProBoo {
                     dc.DrawImage(snap,new Rect(30+370*i++,40,350,380));
                 }
             }
-            var picture=new RenderTargetBitmap(1150,460,96,96,PixelFormats.Pbgra32);
+            var picture=new RenderTargetBitmap(1520,460,96,96,PixelFormats.Pbgra32);
             picture.Render(scene);
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(picture));
             using(var file=File.Create(Path.Combine(output,"WidgetsPreview.png")))png.Save(file);
@@ -165,6 +165,106 @@ namespace ProBoo {
             Verify(Has(main,name+" edited"),"trashed "+noun+" appears in workspace");
             Click(main,"Delete permanently");
             Verify(new Store(Path.Combine(folder,"ui")).Data.Get(item.Id)==null,"purge "+noun+" from disk");
+        }
+        static void ContentChecks() {
+            var friday=new DateTime(2026,12,25,12,0,0);
+            Verify(Library.Ideas.Count==185 && Library.Ideas.Select(a=>a.Id).SequenceEqual(Enumerable.Range(1,185)),"185 stable idea IDs");
+            Verify(Library.Match("Workday","").Count()==18 && Library.Match("Top 15","").Count()==15 &&
+                Library.Match("Questions","").Count()==20 && Library.Match("All 150","").Count()==150,"all library sections");
+            Verify(Library.Ideas.Take(150).Select(a=>a.Topic).Distinct().Count()==15,"all topics");
+            Verify(Library.Match("Questions","185").Single().Title.Contains("Journalling"),"search across sections");
+            Verify(Library.Match("Workday","PROGRamming").Any(a=>a.Id==93),"case independent search");
+            foreach(var kind in new[]{Kind.Tasks,Kind.Habits}) {
+                Verify(Library.Ideas.All(a=>{
+                    var entry=a.Draft(kind,false,friday);
+                    return entry.Valid() && entry.Kind==kind && entry.Title==a.Title && entry.Body==a.Body &&
+                        entry.Minutes==a.Minutes && entry.HasTime && entry.Remind &&
+                        (kind==Kind.Habits?entry.Days==127:entry.Due>friday);
+                }),"every idea prefills "+kind);
+            }
+            var ten=Library.Match("Workday","").First(a=>a.Minutes==600);
+            Verify(ten.Draft(Kind.Tasks,true,friday).Due==friday.Date.AddDays(3).AddHours(10),"next weekday after Friday morning");
+            Verify(ten.Draft(Kind.Habits,true,friday).Days==62,"workday habit uses weekdays");
+            Verify(Library.Ideas.Last().Draft(Kind.Tasks,true,friday).Due==friday.Date.AddMinutes(1290),"evening journal tonight");
+            Verify(Library.Readings.Count==111 && Library.Readings.Count(a=>a.Type=="Q")==28 &&
+                Library.Readings.Count(a=>a.Type=="R")==58 && Library.Readings.Count(a=>a.Type=="P")==25,"reading types");
+            var morning=friday.Date.AddHours(8);var evening=friday.Date.AddHours(20);
+            Verify(Library.Current(morning.AddSeconds(-1))!=Library.Current(morning),"8 AM boundary");
+            Verify(Library.Current(evening.AddSeconds(-1))==Library.Current(morning) &&
+                Library.Current(evening)!=Library.Current(morning),"8 PM boundary");
+            Verify(Library.Current(evening)==Library.Current(morning.AddDays(1).AddMinutes(-1)),"reading stable overnight");
+            Verify(Enumerable.Range(0,111).Select(i=>Library.Current(morning.AddHours(i*12)).Body).Distinct().Count()==111,"full reading cycle");
+            Verify(Library.Current(morning.AddHours(111*12))==Library.Current(morning),"restarts after full cycle");
+            Verify(Library.Readings.All(a=>a.Note(morning).Valid() && a.Credit.Contains(a.Author) &&
+                (a.Type!="R" || a.Credit.StartsWith("Reflection on"))),"save each reading with credit");
+            var data=new Collection();
+            Verify(!Library.AlertDue(data,morning.AddSeconds(-1)) && Library.AlertDue(data,morning),"daily alert only at window");
+            Verify(!Library.AlertDue(data,morning.AddMinutes(15)),"skip stale morning reminder");
+            data.LastReading=Library.Slot(morning);
+            Verify(!Library.AlertDue(data,morning.AddMinutes(1)) && Library.AlertDue(data,evening),"no duplicates, evening enabled");
+            data.DailyAlerts=false;Verify(!Library.AlertDue(data.Copy(),evening),"opt-out survives updates");
+            string prior=Path.Combine(folder,"prior");
+            Directory.CreateDirectory(prior);
+            File.WriteAllText(Path.Combine(prior,"workspace.xml"),"<Collection><Format>1</Format><Entries><Entry><Id>sample</Id><Kind>Notes</Kind><Title>Earlier note</Title></Entry></Entries><Pins /></Collection>");
+            var old=new Store(prior);
+            Verify(old.Data.DailyAlerts && old.Data.Get("sample").Name=="Earlier note","read Windows 6.0 workspace");
+            old.Change(d=>d.LastReading=Library.Slot(morning));
+            Verify(!Library.AlertDue(new Store(prior).Data,morning),"relaunch suppresses duplicate");
+            Console.WriteLine("Library, reading rotation, notification schedule and upgrade tests passed.");
+        }
+        static void LibraryControls() {
+            string source=Path.Combine(folder,"library");
+            var db=new Store(source);
+            using(var host=new Controller(db,true)) {
+                var main=host.Main;Display(main);
+                var reading=Library.Current(DateTime.Now);
+                Verify(Has(main,reading.Display),"current reading on workspace");
+                Click(main,"Pin daily motivation");
+                var widget=host.Windows["Motivation/"];
+                Verify(Has(widget,reading.Display) && Has(widget,reading.Credit),"widget agrees with workspace");
+                Click(widget,"Save reading as note");
+                var note=host.CurrentEditor;
+                Verify(Field(note,"Write your note…").Text.Contains(reading.Credit),"reading credit in note");
+                Click(note,"Done");Verify(db.Data.Entries.Single().Body.Contains(reading.Display),"reading saved");
+                Click(main,"Remove motivation widget");Verify(host.Windows.Count==0,"unpin motivation");
+                Click(main,"Routine library");
+                var shelf=main.Shelf;
+                Capture(shelf,"Library");
+                Click(shelf,"Next");Verify(Has(shelf,"Page 2 of 2"),"workday pagination");
+                Click(shelf,"Previous");Click(shelf,"All 150");Verify(Has(shelf,"Page 1 of 15"),"all topics");
+                Click(shelf,"Questions");Click(shelf,"Top 15");Click(shelf,"Workday");
+                var ten=Library.Match("Workday","").First(a=>a.Minutes==600);
+                Click(shelf,"Add "+ten.Title);
+                var edit=host.CurrentEditor;
+                Verify(Field(edit,"Habit name").Text==ten.Title && Field(edit,"Description (optional)").Text==ten.Body,"workday prefill");
+                Click(edit,"Cancel");Verify(db.Data.Entries.Count==1,"cancel does not create habit");
+                Click(shelf,"Add "+ten.Title);edit=host.CurrentEditor;
+                Click(edit,"Stick on desktop");Click(edit,"Save");
+                Verify(db.Data.Entries.Single(e=>e.Kind==Kind.Habits).Days==62 && host.Windows.Count==1,"save and pin library habit");
+                Click(shelf,"Tasks");
+                Field(shelf,"Search all 185 ideas").Text="185";
+                var journal=Library.Ideas.Last();
+                Click(shelf,"Add "+journal.Title);edit=host.CurrentEditor;
+                Verify(Field(edit,"Task title").Text==journal.Title && Field(edit,"9:00").Text=="9:30","evening task prefill");
+                Field(edit,"Task title").Text="My evening journal";
+                Field(edit,"9:00").Text="8:40";Click(edit,"Remind me");Click(edit,"Save");
+                var saved=db.Data.Entries.Single(e=>e.Kind==Kind.Tasks);
+                Verify(saved.Title=="My evening journal" && !saved.Remind && saved.Minutes==1240,"customized task title, time and alert");
+                Field(shelf,"Search all 185 ideas").Text="zzznosuchthing";
+                Verify(Has(shelf,"No matching ideas. Try another keyword or clear your search."),"no results");
+                Click(shelf,"Clear search");Click(shelf,"Close library");
+                Click(main,"Tasks");Verify(Has(main,saved.Title),"created task on main screen");
+                main.Hide();
+                Click(host.Windows.Values.Single(),"Routine library");
+                var opened=main.Shelf;
+                Verify(!main.IsVisible && Has(opened,"Work from home   ·   10 AM – 5 PM   ·   Weekday habits during work hours"),"widget library opens for correct type");
+                Click(opened,"Close library");
+                host.Open(Kind.Tasks);
+                var pref=new Preferences(host,main);Display(pref);Click(pref,"Daily motivation notifications");
+                Verify(!new Store(source).Data.DailyAlerts,"notification preference persists");
+                Click(pref,"Daily motivation notifications");Verify(new Store(source).Data.DailyAlerts,"alerts re-enabled");pref.Close();
+                host.PrepareExit();foreach(var win in host.Windows.Values)win.Dismiss();main.Close();
+            }
         }
         static void Windows() {
             var db=new Store(Path.Combine(folder,"ui"));
@@ -219,8 +319,10 @@ namespace ProBoo {
                 Verify(Has(habits,"Read one chapter") && Has(main,"5 day streak"),"rename preserves check-ins");
                 db.Change(d=>d.Trash(habit.Id));Click(main,"Trash");Click(main,"Restore");
                 Verify(Has(habits,"Read one chapter"),"restore refreshes widget");
+                Click(main,"Add Motivation widget");
                 WidgetPreview(host);
-                foreach(Kind kind in Enum.GetValues(typeof(Kind))) WidgetOperations(host,kind);
+                Click(main,"Remove Motivation widget");
+                foreach(Kind kind in new[]{Kind.Notes,Kind.Tasks,Kind.Habits}) WidgetOperations(host,kind);
                 main.Width=950;main.Height=590;Layout(main);Capture(main,"Compact");
                 Verify(Children<ScrollViewer>(main).All(element=>element.ScrollableHeight<1),"empty state fits small window");
                 var pref=new Preferences(host,main);Display(pref);Capture(pref,"Settings");pref.Close();
@@ -253,9 +355,9 @@ namespace ProBoo {
             folder=Path.Combine(output,"tests-"+Guid.NewGuid().ToString("N"));
             try {
                 Verify(typeof(Store).Assembly!=typeof(Tests).Assembly,"test the compiled Windows executable");
-                Domain();
+                Domain();ContentChecks();
                 var app=Program.BuildApp();
-                Windows();app.Shutdown();
+                Windows();LibraryControls();app.Shutdown();
                 Console.WriteLine("PASS "+checks+" assertions");return 0;
             } catch(Exception e){Console.WriteLine(e);return 1;}
         }

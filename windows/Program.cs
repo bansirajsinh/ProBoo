@@ -16,8 +16,8 @@ using Forms=System.Windows.Forms;
 [assembly:AssemblyDescription("Notes, tasks and habits for Windows")]
 [assembly:AssemblyProduct("ProBoo")]
 [assembly:AssemblyCompany("Bansirajsinh")]
-[assembly:AssemblyVersion("6.0.0.0")]
-[assembly:AssemblyFileVersion("6.0.0.0")]
+[assembly:AssemblyVersion("6.1.0.0")]
+[assembly:AssemblyFileVersion("6.1.0.0")]
 namespace ProBoo {
     static class Program {
         public static Application BuildApp() {
@@ -60,6 +60,7 @@ namespace ProBoo {
         readonly DispatcherTimer timer=new DispatcherTimer { Interval=TimeSpan.FromSeconds(12) };
         readonly DispatcherTimer desktopTimer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1.3)};
         DateTime today=DateTime.Today;
+        long slot=Library.Slot(DateTime.Now);
         string alertId;
         bool tipped;
         public Controller(Store db,bool testing) {
@@ -74,7 +75,7 @@ namespace ProBoo {
                 tray=new Forms.NotifyIcon { Text="ProBoo", Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location) };
                 var menu=new Forms.ContextMenuStrip();
                 menu.Items.Add("Open ProBoo",null,delegate { Open(null); });
-                foreach(Kind k in Enum.GetValues(typeof(Kind))) {
+                foreach(Kind k in new[]{Kind.Notes,Kind.Tasks,Kind.Habits}) {
                     var mode=k;
                     menu.Items.Add("New "+Glass.Noun(k),null,delegate { EditItem(mode,null,false); });
                 }
@@ -106,10 +107,17 @@ namespace ProBoo {
         }
         void Pulse() {
             var now=DateTime.Now;
-            if(now.Date!=today) {today=now.Date;Refresh();}
+            if(now.Date!=today || Library.Slot(now)!=slot) {today=now.Date;slot=Library.Slot(now);Refresh();}
             // Re-evaluate pending items on each tick so edits and cancellations take effect.
             var next=Reminder.Pending(Db.Data,now).OrderBy(m=>m.Lead).FirstOrDefault();
-            if(next==null || !Try(()=>Db.Change(d=>{
+            if(next==null) {
+                if(Library.AlertDue(Db.Data,now) && Try(()=>Db.Change(d=>d.LastReading=Library.Slot(now)))) {
+                    var reading=Library.Current(now);alertId=null;
+                    tray.ShowBalloonTip(8000,"Daily motivation",reading.Display+"\n"+reading.Credit,Forms.ToolTipIcon.Info);
+                }
+                return;
+            }
+            if(!Try(()=>Db.Change(d=>{
                 if(next.Lead) d.Get(next.Id).Early=next.Stamp; else d.Get(next.Id).Alert=next.Stamp;
             })))return;
             var item=Db.Data.Get(next.Id);
@@ -128,20 +136,25 @@ namespace ProBoo {
             if(!Testing)Main.Activate();
         }
         public void CloseMain() {
-            if(Db.Data.Pins.Count==0 && !Db.Data.Entries.Any(e=>!e.Deleted && e.Remind && !e.Done)) {Exit();return;}
+            if(!Db.Data.DailyAlerts && Db.Data.Pins.Count==0 && !Db.Data.Entries.Any(e=>!e.Deleted && e.Remind && !e.Done)) {Exit();return;}
             Main.Hide();
             if(!Testing && !tipped) {
                 tipped=true;
                 tray.ShowBalloonTip(4000,"ProBoo is still running","Your widgets and reminders stay active. Use the tray icon to reopen or exit.",Forms.ToolTipIcon.Info);
             }
         }
-        public void EditItem(Kind kind,string id,bool sticky,Entry template=null) {
+        public void SaveReading() {
+            var now=DateTime.Now;
+            EditItem(Kind.Notes,null,false,Library.Current(now).Note(now));
+        }
+        public void EditItem(Kind kind,string id,bool sticky,Entry template=null,Window owner=null) {
             if(CurrentEditor!=null) {CurrentEditor.Activate();return;}
             var source=id==null?template:Db.Data.Get(id);
             if(id!=null && (source==null || source.Deleted)) return;
             var draft=source==null ? new Entry {Kind=kind,Dated=kind==Kind.Tasks} : source.Copy();
             var editor=new Editor(this,draft,sticky);
-            if(Main.IsVisible && Main.IsActive && Main.WindowState!=WindowState.Minimized) {
+            if(owner!=null) { editor.Owner=owner;editor.WindowStartupLocation=WindowStartupLocation.CenterOwner; }
+            else if(Main.IsVisible && Main.IsActive && Main.WindowState!=WindowState.Minimized) {
                 editor.Owner=Main;editor.WindowStartupLocation=WindowStartupLocation.CenterOwner;
             }
             CurrentEditor=editor;
@@ -178,7 +191,7 @@ namespace ProBoo {
             if(current!=null) return;
             var area=SystemParameters.WorkArea;
             int n=d.Pins.Count;
-            double width=Math.Min(356,area.Width-28), height=id==""?380:310;
+            double width=Math.Min(356,area.Width-28), height=kind==Kind.Motivation?268:id==""?380:310;
             int cols=Math.Max(1,(int)((area.Width-14)/(width+14)));
             int rows=Math.Max(1,(int)((area.Height-14)/(height+14)));
             // Reuse open desktop slots, including space freed by removing a different widget.

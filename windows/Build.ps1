@@ -15,8 +15,9 @@ try {
     if ($LASTEXITCODE) { throw 'Icon tooling failed' }
     & .\build\IconBuilder.exe ..\brand\proboo.svg build\ProBoo.ico build\Logo.png
     if ($LASTEXITCODE) { throw 'Logo rendering failed' }
-    $sources=@('Core.cs','Glass.cs','Program.cs','Workspace.cs','Editor.cs','Sticky.cs')
-    $refs=@('/r:Microsoft.CSharp.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/resource:Styles.xaml,Styles.xaml','/resource:build\Logo.png,Logo.png','/win32icon:build\ProBoo.ico','/win32manifest:app.manifest')
+    & .\Content.ps1 -OutputFile (Join-Path $out Content.tsv)
+    $sources=@('Library.cs','Core.cs','Glass.cs','Program.cs','Workspace.cs','Editor.cs','Sticky.cs')
+    $refs=@('/resource:build\Content.tsv,Content.tsv','/r:Microsoft.CSharp.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/resource:Styles.xaml,Styles.xaml','/resource:build\Logo.png,Logo.png','/win32icon:build\ProBoo.ico','/win32manifest:app.manifest')
     & $csc @common @refs /target:winexe /out:build\ProBoo.exe @sources
     if($LASTEXITCODE) {throw 'ProBoo compilation failed'}
     if($Test) {

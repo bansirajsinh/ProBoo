@@ -8,7 +8,7 @@ using System.Xml.Serialization;
 using System.Text;
 
 namespace ProBoo {
-    public enum Kind { Notes, Tasks, Habits }
+    public enum Kind { Notes, Tasks, Habits, Motivation }
     public class Entry {
         public string Id = Guid.NewGuid().ToString("N");
         public Kind Kind;
@@ -62,7 +62,7 @@ namespace ProBoo {
         }
         public bool Valid() {
             return !String.IsNullOrWhiteSpace(Id) && Title != null && Body != null &&
-                Enum.IsDefined(typeof(Kind), Kind) && (!String.IsNullOrWhiteSpace(Title) ||
+                Kind!=Kind.Motivation && Enum.IsDefined(typeof(Kind), Kind) && (!String.IsNullOrWhiteSpace(Title) ||
                 (Kind == Kind.Notes && !String.IsNullOrWhiteSpace(Body))) && Days>0 && Days<128 &&
                 Minutes>=0 && Minutes<1440 && Priority>=0 && Priority<=2 && Checks!=null;
         }
@@ -77,10 +77,12 @@ namespace ProBoo {
     }
     public class Collection {
         public int Format = 1;
+        public bool DailyAlerts=true;
+        public long LastReading=long.MinValue;
         public List<Entry> Entries = new List<Entry>();
         public List<Pin> Pins = new List<Pin>();
         public Collection Copy() {
-            return new Collection { Entries = Entries.Select(e=>e.Copy()).ToList(), Pins = Pins.Select(p=>p.Copy()).ToList() };
+            return new Collection { DailyAlerts=DailyAlerts, LastReading=LastReading, Entries = Entries.Select(e=>e.Copy()).ToList(), Pins = Pins.Select(p=>p.Copy()).ToList() };
         }
         public Entry Get(string id) { return Entries.FirstOrDefault(e=>e.Id == id); }
         public Pin Find(Kind k, string id) { return Pins.FirstOrDefault(p=>p.Kind==k && p.Item==id); }

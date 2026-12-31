@@ -9,6 +9,7 @@ using System.Windows.Threading;
 namespace ProBoo {
     public class Workspace : Glass {
         public Kind Mode {get;private set;}
+        internal RoutineShelf Shelf {get;private set;}
         readonly StackPanel nav=Col(), pins=Col(), list=Col(), filters=Row();
         readonly TextBlock summary=Txt("",14,Soft), date=Txt("",14,Soft);
         readonly TextBox query=Input("Search notes");
@@ -22,14 +23,14 @@ namespace ProBoo {
         public Workspace(Controller host):base(host) {
             Width=Math.Min(1150,SystemParameters.WorkArea.Width-32);
             Height=Math.Min(770,SystemParameters.WorkArea.Height-32);
-            MinWidth=Math.Min(950,Width);MinHeight=Math.Min(570,Height);
+            MinWidth=Math.Min(950,Width);MinHeight=Math.Min(590,Height);
             var root=Ocean(); Content=root;
             var frame=Put(root,new DockPanel());
             var side=new DockPanel {Margin=new Thickness(17,26,17,21)};
             Docked(frame,new Border {Width=222,Background=Fade("#6D121F3D","#83132138"),
                 BorderThickness=new Thickness(0,0,1,0),BorderBrush=Paint("#20B3E0FF"),Child=side},Dock.Left);
             var brand=Row(new Image{Source=host.Logo,Width=43,Height=43},Gap(Txt("ProBoo",24,White,true),11));
-            Docked(side,Gap(brand,8,0,0,40),Dock.Top); Drag(this,brand);
+            Docked(side,Gap(brand,8,0,0,26),Dock.Top); Drag(this,brand);
             Docked(side,Gap(Txt("WORKSPACE",11,Dim,true),14,0,0,13),Dock.Top);
             Docked(side,nav,Dock.Top);
             var pref=Btn("Settings",()=>new Preferences(Host,this).ShowDialog(),Gear);
@@ -37,7 +38,7 @@ namespace ProBoo {
             Docked(side,Col(pref,Gap(Row(Txt("Made with",11,Dim),Gap(Ico("\uEB52",12,"#FF9EB9"),4,0,4),
                 Txt("by Bansirajsinh",11,Dim)),9,9)),Dock.Bottom);
             var desktop=Col(Gap(Row(Ico(Widgets,16,Mint),Gap(Txt("Desktop widgets",14,White,true),8)),1,0,0,12),pins);
-            Docked(side,Gap(Card(desktop,13),0,0,0,24),Dock.Bottom);
+            Docked(side,Gap(Card(desktop,13),0,0,0,15),Dock.Bottom);
             Put(side,new Border());
             var main=Put(frame,new DockPanel());
             var bar=Docked(main,new DockPanel{Height=67,Margin=new Thickness(30,0,16,0)},Dock.Top);
@@ -75,6 +76,7 @@ namespace ProBoo {
             if(Keyboard.Modifiers==ModifierKeys.Control) {
                 if(args.Key==Key.F) {query.Focus();query.SelectAll();}
                 else if(args.Key==Key.N) New();
+                else if(args.Key==Key.L) ShowLibrary();
                 else if(args.Key==Key.D1 || args.Key==Key.D2 || args.Key==Key.D3) Switch((Kind)((int)args.Key-(int)Key.D1));
                 else return;
                 args.Handled=true;
@@ -86,6 +88,18 @@ namespace ProBoo {
             query.Tag="Search "+kind.ToString().ToLowerInvariant();
             System.Windows.Automation.AutomationProperties.SetName(query,(string)query.Tag);query.Clear();
             scroll.ScrollToTop();Refresh();
+        }
+        void ShowLibrary() { ShowLibrary(Mode,this); }
+        internal void ShowLibrary(Kind kind,Window from) {
+            if(Shelf!=null) {Shelf.Activate();return;}
+            Shelf=new RoutineShelf(Host,kind) {Owner=from};
+            if(from!=this)Shelf.WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            if(Host.Windows.Values.Any(w=>w.Topmost))Shelf.Topmost=true;
+            Shelf.Closed+=delegate{Shelf=null;};
+            if(Host.Testing) {
+                Shelf.WindowStartupLocation=WindowStartupLocation.Manual;
+                Shelf.Left=-15000;Shelf.Top=-15000;Shelf.ShowActivated=false;Shelf.Show();
+            } else Shelf.ShowDialog();
         }
         void New() {
             filter=Mode==Kind.Tasks?"Open":"All";query.Clear();Refresh();
@@ -101,28 +115,31 @@ namespace ProBoo {
             date.Text=DateTime.Today.ToString("dddd, MMMM d");
             foreach(Kind value in Enum.GetValues(typeof(Kind))) {
                 var kind=value;
-                bool active=kind==Mode;
-                var link=Btn(kind.ToString(),()=>Switch(kind));
-                link.Padding=Pad(13,14);link.HorizontalAlignment=HorizontalAlignment.Stretch;
-                link.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-                link.BorderBrush=Paint(active?"#4B7FD5F2":Clear);
-                link.Background=active?Fade("#343DE5C1","#306688F7",15):Paint(Clear);
-                var row=new DockPanel();
-                int count=Db.Data.Entries.Count(e=>e.Kind==kind && !e.Deleted && (kind!=Kind.Tasks || !e.Done));
-                Docked(row,Txt(count.ToString(),13,active?Mint:Dim),Dock.Right);
-                Put(row,Row(Ico(Glyph(kind),18,active?Mint:Soft),Gap(Txt(kind.ToString(),15,active?Mint:White,true),12)));
-                link.Content=row;
-                Put(nav,Gap(link,0,0,0,7));
+                if(kind!=Kind.Motivation) {
+                    bool active=kind==Mode;
+                    var link=Btn(kind.ToString(),()=>Switch(kind));
+                    link.Padding=Pad(13,14);link.HorizontalAlignment=HorizontalAlignment.Stretch;
+                    link.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                    link.BorderBrush=Paint(active?"#4B7FD5F2":Clear);
+                    link.Background=active?Fade("#343DE5C1","#306688F7",15):Paint(Clear);
+                    var row=new DockPanel();
+                    int count=Db.Data.Entries.Count(e=>e.Kind==kind && !e.Deleted && (kind!=Kind.Tasks || !e.Done));
+                    Docked(row,Txt(count.ToString(),13,active?Mint:Dim),Dock.Right);
+                    Put(row,Row(Ico(Glyph(kind),18,active?Mint:Soft),Gap(Txt(kind.ToString(),15,active?Mint:White,true),12)));
+                    link.Content=row;
+                    Put(nav,Gap(link,0,0,0,7));
+                }
                 bool installed=Db.Data.Find(kind,"")!=null;
                 var toggle=IconButton(installed?Check:Add,(installed?"Remove ":"Add ")+kind+" widget",()=>Host.TogglePin(kind,""),installed?Mint:White,30,14);
                 toggle.Background=Paint(installed?"#2658DAA7":"#19FFFFFF");
-                var line=Put(pins,Gap(new DockPanel(),0,5,0,4));
+                var line=Put(pins,Gap(new DockPanel(),0,3,0,2));
                 Docked(line,toggle,Dock.Right);
                 Put(line,Txt(kind.ToString(),14,Soft));
             }
             if (summary.Parent is Panel) ((Panel)summary.Parent).Children.Remove(summary);
             head.Children.Clear();
             Docked(head,Btn("New "+Noun(Mode),New,Add,true,"Ctrl+N"),Dock.Right);
+            Docked(head,Gap(Btn("Routine library",ShowLibrary,"\uE8F1"),0,0,10),Dock.Right);
             Put(head,Col(Txt(Mode.ToString(),34,White,true),Gap(summary,0,6)));
             string[] opts=Mode==Kind.Tasks?new[]{"Open","Today","Completed","All","Trash"}:Mode==Kind.Notes?
                 new[]{"All","Starred","Dated","Trash"}:new[]{"All","Today","Trash"};
@@ -147,6 +164,8 @@ namespace ProBoo {
                 all.Count(e=>e.Scheduled(DateTime.Today) && e.Checked(DateTime.Today))+" of "+
                     all.Count(e=>e.Scheduled(DateTime.Today))+" completed today";
             list.Children.Clear();
+            bool motivation=filter!="Trash" && query.Text=="";
+            if(motivation)Put(list,Gap(Motivation(),0,0,12,15));
             if(items.Count==0) {
                 var empty=Col();empty.HorizontalAlignment=HorizontalAlignment.Center;
                 var disk=Rim(Ico(Glyph(Mode),33,Ink(Mode)),Fade("#3656C6DB","#202B407E"),Fade("#9DDDF5FF","#253F98C1"),30,21);
@@ -164,18 +183,32 @@ namespace ProBoo {
                     Put(empty,Gap(create,0,24)).HorizontalAlignment=HorizontalAlignment.Center;
                 }
                 var pane=Card(empty,28);empty.VerticalAlignment=VerticalAlignment.Center;
-                pane.Height=Math.Max(254,scroll.ActualHeight-14);
+                pane.Height=Math.Max(254,scroll.ActualHeight-(motivation?156:14));
                 Put(list,Gap(pane,0,0,12));return;
             }
             if(Mode==Kind.Notes) {
                 var wrap=Put(list,new WrapPanel());
-                double space=scroll.ActualWidth>0?scroll.ActualWidth-10:830;
+                double space=scroll.ActualWidth>0?scroll.ActualWidth-20:830;
                 int cols=Math.Max(1,(int)(space/284));
                 foreach(var item in items) {
                     var card=Note(item);card.Width=Math.Floor(space/cols)-14;card.Height=226;
                     Put(wrap,Gap(card,0,0,14,15));
                 }
             } else foreach(var item in items) Put(list,Gap(Plan(item),0,0,12,15));
+        }
+        Border Motivation() {
+            var reading=Library.Current(DateTime.Now);
+            bool pinned=Db.Data.Find(Kind.Motivation,"")!=null;
+            var panel=new DockPanel();
+            var tools=Row(IconButton("\uE710","Save reading as note",Host.SaveReading,White),
+                IconButton(pinned?Pinned:PinIcon,pinned?"Remove motivation widget":"Pin daily motivation",
+                    ()=>Host.TogglePin(Kind.Motivation,""),pinned?Mint:Soft));
+            Docked(panel,Gap(tools,15),Dock.Right);
+            var text=Put(panel,Col());
+            Put(text,Row(Ico(Glyph(Kind.Motivation),15,Mint),Gap(Txt("Daily motivation",13,Mint,true),8)));
+            var line=Put(text,Gap(Para(reading.Display,16,White),0,6));line.FontWeight=FontWeights.SemiBold;
+            Put(text,Gap(Para(reading.Credit,12,Soft),0,5));
+            return Rim(panel,Fade("#33407D86","#302F2453",15),Fade("#6970DAC6","#3840559F"),21,17);
         }
         StackPanel Tools(Entry e) {
             var tools=Row();

@@ -1,12 +1,24 @@
 # ProBoo for Windows 11
 
-[Download the portable Windows app](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.0.0/ProBoo-Windows-v6.0.0.exe) · [Release and checksums](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.0.0)
+[Download the portable Windows app](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.1.0/ProBoo-Windows-v6.1.0.exe) · [Release and checksums](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.1.0)
 
 Save the EXE in a permanent folder and open it. The ZIP contains the same program, its SHA-256 checksum and this guide. Extract it before running. ProBoo runs as your Windows user without an installer or an account. This build is unsigned, so Windows may show an unknown publisher warning.
 
+**Updating from Windows v6.0** — If you enabled start at sign-in, turn it off in the old version first. Choose **Exit ProBoo** in the tray and open the new EXE. Your existing Windows workspace opens automatically. Re-enable sign-in in the new version if you wish.
+
+## Routine library
+
+Open **Routine library** from any section, press **Ctrl + L** or click the books icon on your task or habit widget. Choose Tasks or Habits. Search by title, description, topic or number. Browse 150 daily ideas, 15 priorities and 20 questions. Workday selects 18 of these for a work-from-home day.
+
+Select **+** to review the prefilled title, description, time and reminder. Workday suggestions between 10 AM and 5 PM default to weekday habits or a one-time task at the next available weekday time. Other habits default to every day. Adjust any details and use **Save**. Cancel leaves your lists unchanged.
+
+## Daily motivation
+
+The reading changes at 8 AM and 8 PM local time. The 111 readings consist of 28 short excerpts, 58 labeled reflections and 25 ProBoo prompts. Select **+** on the reading to save a copy with its credit as a note. Pin it to see the current reading on your desktop. Notifications start enabled. Turn them off in **Settings → Daily motivation notifications** if you only want to read in the app and widget.
+
 ## Desktop widgets
 
-- In the left sidebar, click **+** beside Notes, Tasks or Habits to add a list widget.
+- In the left sidebar, click **+** beside Notes, Tasks or Habits to add a list widget. Use the same control beside Motivation to add the current reading.
 - Use **Stick on desktop** in an editor or the pin beside an item to give it its own sticky window.
 - Use **+** on a list to create another item. On a single sticky, **+** starts another sticky of that type. Select a title or the pencil to edit. The trash can moves the item to Trash after confirmation. Restore or permanently delete it from its section in the main app.
 - Select the circle to complete or undo a task or habit. Scheduled habits use the current local day.
@@ -22,11 +34,12 @@ Save the EXE in a permanent folder and open it. The ZIP contains the same progra
 
 **Habits** can repeat on any combination of weekdays from a start date. Set an optional reminder for the selected time. Use the seven days in the main list to review or correct recent check-ins. Streaks count scheduled days.
 
-When widgets or active reminders exist, closing the main window leaves ProBoo running in the system tray. Use the tray icon to reopen it or **Exit ProBoo** to stop it. Reminders need a running app and an awake PC. Windows notification settings can delay or suppress them. The app checks every 12 seconds, spaces out simultaneous reminders and drops alerts that are 15 minutes late.
+When widgets, daily motivation notifications or active reminders are enabled, closing the main window leaves ProBoo running in the system tray. Use the tray icon to reopen it or **Exit ProBoo** to stop it. Reminders need a running app and an awake PC. Windows notification settings can delay or suppress them. The app checks every 12 seconds, spaces out simultaneous reminders and drops alerts that are 15 minutes late.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl + 1, 2 or 3 | Open Notes, Tasks or Habits |
+| Ctrl + L | Browse the routine library |
 | Ctrl + N | Create an item in this section |
 | Ctrl + F | Search titles and text |
 | Ctrl + S | Save in the editor |
@@ -37,7 +50,7 @@ The Windows workspace is independent of Android. There is no phone sync, usage t
 
 ## Build from the repository
 
-Use PowerShell on Windows 11 with .NET Framework 4.8 or later. The scripts use the Framework compiler and WPF. The icon is generated from `brand/proboo.svg`.
+Use PowerShell on Windows 11 with .NET Framework 4.8 or later. The scripts use the Framework compiler and WPF. The icon is generated from `brand/proboo.svg`. The build embeds offline content from the Android source files RoutineIdeas.kt, ReadingShelf.kt and MotivationPlan.kt. No Android tools are required.
 
 ```powershell
 .\windows\Build.ps1 -Test
