@@ -1,5 +1,14 @@
 package com.proboo.app.focus
 
+import com.proboo.app.ui.GlassField
+
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterOutline as FilledTonalButton
+import com.proboo.app.ui.WaterIcon as IconButton
+import com.proboo.app.ui.WaterChip as FilterChip
+import com.proboo.app.ui.WaterDialog as AlertDialog
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.os.Build
@@ -53,8 +62,8 @@ import java.util.Locale
 import kotlin.math.*
 
 internal val SoftCorner = RoundedCornerShape(24.dp)
-internal val gap = Arrangement.spacedBy(12.dp)
-internal val pad = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+internal val gap = com.proboo.app.ui.sectionSpacing
+internal val pad = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
 internal val page = Modifier.fillMaxSize().imePadding()
 
 internal fun duration(ms: Long): String {
@@ -73,7 +82,7 @@ internal fun timestamp(ms: Long): String {
 internal fun SurfaceSection(content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth().glass(), shape = SoftCorner, color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface) {
-        Column(Modifier.padding(16.dp), verticalArrangement = gap, content = content)
+        Column(Modifier.padding(20.dp), verticalArrangement = com.proboo.app.ui.controlSpacing, content = content)
     }
 }
 
@@ -100,7 +109,7 @@ internal fun Action(
 
 @Composable
 internal fun NumberField(label: String, text: String, change: (String) -> Unit) {
-    OutlinedTextField(text, { if (it.length <= 3 && it.all(Char::isDigit)) change(it) },
+    GlassField(text, { if (it.length <= 3 && it.all(Char::isDigit)) change(it) },
         label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         shape = RoundedCornerShape(16.dp))
@@ -280,7 +289,7 @@ fun FocusScreen(
                         if (taskId != null) {
                             WarmNotice("Linked to a task") { taskId = null }
                         }
-                        OutlinedTextField(goal, { goal = it.take(200) }, Modifier.fillMaxWidth(),
+                        GlassField(goal, { goal = it.take(200) }, Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp), maxLines = 4,
                             label = { Text(if (pkg != null && kind == "Work") "Work objective" else "Objective (optional)") },
                             placeholder = { Text("What will you finish?") })
@@ -396,7 +405,7 @@ private fun CurrentSession(
         LiveDial(s, label)
         Hint("${s.interruptions} interruptions" + if (s.pkg == null) "" else " · ${s.label}")
         if (review) {
-            if (s.kind != "Break") OutlinedTextField(outcome, { outcome = it.take(500) }, Modifier.fillMaxWidth(),
+            if (s.kind != "Break") GlassField(outcome, { outcome = it.take(500) }, Modifier.fillMaxWidth(),
                 label = { Text("What did you finish?") }, maxLines = 6, shape = RoundedCornerShape(16.dp))
             Button(onClick = { finish(true) }, enabled = !saving && (s.pkg == null || outcome.isNotBlank()),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
@@ -485,7 +494,7 @@ private fun AppDialog(
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (block) "Block in focus" else "Choose a work app") },
         text = {
             Column(verticalArrangement = gap) {
-                OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("Search apps") })
+                GlassField(query, { query = it }, search = true, modifier=Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search apps") })
                 if (!block) TextButton(onClick = { choose(null) }) { Text("Timer only · no rewards") }
                 val list = apps.filter { it.pkg !in essential && (block || it.pkg !in excluded) &&
                     (it.label.contains(query, true) || it.pkg.contains(query, true)) }

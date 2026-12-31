@@ -74,7 +74,9 @@ fun ProTheme(content: @Composable () -> Unit) {
 }
 val colors @Composable get() = MaterialTheme.colorScheme
 val fonts @Composable get() = MaterialTheme.typography
-val gutter = PaddingValues(start=18.dp,end=18.dp,top=8.dp,bottom=28.dp)
+val gutter = PaddingValues(start=20.dp,end=20.dp,top=16.dp,bottom=36.dp)
+val sectionSpacing = Arrangement.spacedBy(20.dp)
+val controlSpacing = Arrangement.spacedBy(14.dp)
 
 fun Modifier.aurora(): Modifier = drawWithCache {
     val backdrop = DropletBackdrop().apply { setBounds(0, 0, size.width.toInt(), size.height.toInt()) }
@@ -164,13 +166,13 @@ internal fun Modifier.waterReflection(): Modifier {
         exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f),
         modifier = modifier
     ) {
-        (current ?: displayed)?.let { Snackbar(it, shape = RoundedCornerShape(22.dp)) }
+        (current ?: displayed)?.let { Snackbar(it, modifier = Modifier.glass(), containerColor=Color(0xD7101933), contentColor=colors.onSurface, actionColor=colors.primary, shape = RoundedCornerShape(22.dp)) }
     }
 }
 
 @Composable fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier.fillMaxWidth().glass(),shape=RoundedCornerShape(24.dp),color=Color.Transparent,contentColor=colors.onSurface) {
-        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+        Column(Modifier.padding(20.dp),verticalArrangement=controlSpacing,content=content)
     }
 }
 @Composable fun Hint(text: String, modifier: Modifier = Modifier) {
@@ -178,7 +180,7 @@ internal fun Modifier.waterReflection(): Modifier {
 }
 @Composable fun Heading(text: String) = Text(text,style=fonts.titleMedium)
 @Composable fun Symbol(icon: ImageVector, modifier: Modifier = Modifier) {
-    Box(modifier.size(40.dp).background(colors.primary.copy(alpha=.12f),CircleShape),contentAlignment=Alignment.Center) {
+    Box(modifier.size(40.dp).lens(),contentAlignment=Alignment.Center) {
         Icon(icon,null,Modifier.size(22.dp),tint=colors.primary)
     }
 }

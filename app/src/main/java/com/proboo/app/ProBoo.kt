@@ -15,6 +15,7 @@ class ProBoo : Application() {
     override fun onCreate() {
         super.onCreate()
         focus.restore()
+        com.proboo.app.widgets.WidgetUpdates.attach(this)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "habits", ExistingPeriodicWorkPolicy.KEEP,PeriodicWorkRequestBuilder<HabitWorker>(8,TimeUnit.HOURS).build()
         )

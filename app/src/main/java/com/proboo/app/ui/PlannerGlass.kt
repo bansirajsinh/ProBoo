@@ -1,6 +1,9 @@
 package com.proboo.app.ui
 
-import android.app.DatePickerDialog
+import com.proboo.app.ui.WaterIcon as IconButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.proboo.app.tasks.TaskStat
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -38,24 +41,24 @@ internal fun Modifier.plannerGlass(radius: Int, selected: Boolean = false) =
     }
 
 @Composable
-internal fun PlannerDates(today: LocalDate, day: LocalDate, choose: (LocalDate) -> Unit) {
-    val context = LocalContext.current
+internal fun PlannerDates(today: LocalDate, day: LocalDate, tasks: List<TaskStat>, notes: List<com.proboo.app.data.NotePreview>, choose: (LocalDate) -> Unit) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) GlassDatePicker(day, "Plan a day", tasks, minimum=today, notes=notes, close={picking=false}) {
+        choose(it); picking=false
+    }
     val month = remember { DateTimeFormatter.ofPattern("MMM d, yyyy") }
     val weekday = remember { DateTimeFormatter.ofPattern("EEE") }
     val fullDay = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy") }
     val scale = LocalDensity.current.fontScale
     Column(Modifier.fillMaxWidth().glass().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ choose(day.minusDays(1)) }, enabled = day > today,
                 modifier = Modifier.plannerGlass(28)) {
                 Icon(Icons.Rounded.ChevronLeft, "Previous day")
             }
             Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable {
-                DatePickerDialog(context, { _, year, m, d -> choose(LocalDate.of(year, m + 1, d)) },
-                    day.year, day.monthValue - 1, day.dayOfMonth).apply {
-                    datePicker.minDate = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                }.show()
+                picking = true
             }.padding(horizontal = 4.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(when (day) {
                     today -> "Today"
@@ -63,7 +66,7 @@ internal fun PlannerDates(today: LocalDate, day: LocalDate, choose: (LocalDate) 
                     else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
                 }, style = if (scale > 1.2f) fonts.titleMedium else fonts.headlineSmall,
                     textAlign = TextAlign.Center)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Icon(Icons.Rounded.CalendarMonth, "Choose date", Modifier.size(15.dp), tint = colors.primary)
                     Text(day.format(month), style = fonts.labelLarge, color = colors.primary, textAlign = TextAlign.Center)
                 }

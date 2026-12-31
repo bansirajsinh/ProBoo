@@ -6,14 +6,14 @@
 
 **Own your time. Design your day.**
 
-A personal, offline-first Android productivity app for intentional screen time, focus sessions, earned breaks, tasks, habits, and alarms — with **zero accounts, zero cloud sync, zero ads, and no internet permission**.
+A personal, offline-first Android productivity app for intentional screen time, focus sessions, earned breaks, tasks, notes, habits, and alarms — with **zero accounts, zero cloud sync, zero ads, and no internet permission**.
 
 <p>
   <a href="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml">
     <img src="https://github.com/bansirajsinh/ProBoo/actions/workflows/android.yml/badge.svg" alt="ProBoo Android CI" />
   </a>
   <a href="https://github.com/bansirajsinh/ProBoo/releases/latest">
-    <img src="https://img.shields.io/badge/Version-5.0.6-8CE94C?style=flat" alt="Version 5.0.6" />
+    <img src="https://img.shields.io/badge/Version-6.0.0-8CE94C?style=flat" alt="Version 6.0.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
@@ -22,12 +22,22 @@ A personal, offline-first Android productivity app for intentional screen time, 
 </p>
 
 <p>
-  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v5.0.6)</strong></a>
+  <a href="https://github.com/bansirajsinh/ProBoo/releases/latest"><strong>Download Latest APK (v6.0.0)</strong></a>
 </p>
 
 </div>
 
 ---
+
+## New in v6.0.0
+
+- **Notes** — Tap Notes in the bottom bar to write, search or pin an entry. Use All notes, Pinned, By date or Trash to find it again. Choose a date to see it alongside tasks in the calendar and daily plan. The bell opens a task you can adjust and save as a reminder. Notes save on this device. Restore a deleted note from Trash or delete it permanently there.
+- **Home screen widgets** — Open Settings → Home screen widgets or long-press your Android wallpaper and look for ProBoo in the widget picker. Check off tasks and habits, start or pause a focus session, open a note, browse a month, or see today's agenda, screen time and motivation. The shortcut panel is still available. The wallpaper shows through the widgets, with white edge highlights, colored dates for today and notes, and white task markers. Press and hold a widget to resize it within your launcher's grid. Small calendars show a week. Violet markers identify notes even on days with tasks. Taller calendars show note previews. Tap a date to see all its tasks and notes.
+- **Daily motivation** — At 8 AM and 8 PM local time, Home and the motivation widget rotate to the next reading. Enable Android notifications to receive the same reading quietly. Android power saving may delay or skip delivery. Change the frequency or switch it off in Settings. Previous opt-outs and custom afternoon or evening schedules are preserved.
+- **Reading library** — Search 111 readings by author, book or phrase. In **Settings → Reading library**, select **Quotes only** for the 28 short excerpts. The other entries are original reflections and ProBoo prompts. Each reading includes its author or a reflection label.
+- **Glass calendar** — Select the month or year to jump to a date. Blue marks pending tasks, mint marks completed tasks and violet marks notes. Date and time controls share the dark glass design across the app.
+
+Upgrading from v5.0.6 uses the same personal signing certificate. Install over your existing copy to retain your records. No new Android permission is required. Notes and tasks displayed on widgets are visible to anyone who can see that Home screen.
 
 ## Highlights
 
@@ -38,12 +48,11 @@ A personal, offline-first Android productivity app for intentional screen time, 
 - **Glass controls** — Midnight blue, indigo and mint gradients, large translucent droplets and a swipe control that tracks the original touch even when Android combines several movement events.
 - **Quieter app limits (v5.0.4)** — Open **App limits → Alert settings**. Choose whether to show app openings, free hours, timed intervals and the final warning. The full-screen block stays active even if you silence every optional reminder. The sound switch is in this panel too.
 - **Same Home screen** — Open apps normally. Automatic blocking in this version still uses the optional ProBoo Accessibility service. If a payment app asks you to disable it, follow the warning. Automatic limits pause while the service is off.
-- **Daily motivation** — New users get one quiet morning quote between 8 AM and noon if notifications are allowed. Change the window or turn it off in **Settings**. Saved choices are preserved. Android may delay or skip delivery.
 - **Free Hours & Continuous Visits (v5.0.3)** — Timed limits can include free hours that never consume openings, minutes, or rewards (with a separate **Block outside these hours** toggle), brief launcher transitions back to the same app within 750 ms preserve the active visit, and Combined/Session limits can continue cleanly into the next opening during uninterrupted use.
 - **Glass Swipe Alerts & Timer Completion** — Full-screen glass alerts feature a swipe-to-complete control for tasks, habits, focus, and break timers (tap the track for confirmation buttons), while early 5-minute warnings stay quietly in the notification shade.
 - **Routine Library** — 150 daily ideas, 20 reflection questions, and 15 starter priorities accessible from **Home → Routine library**. Add any idea to Habits or Tasks and customize title, description, time, and alerts.
 - **Floating Glass UI** — A dark-only interface with a midnight blue glass backdrop, curved highlights, translucent panels, floating tabs with haptics and bundled **Manrope** type.
-- **Personal Shortcuts & Badges** — Includes a Home screen widget, a Quick Settings Focus tile, and four achievement badges derived from saved local records in Profile and Analytics.
+- **Personal Shortcuts & Badges** — Includes a shortcut widget, a Quick Settings Focus tile, and four achievement badges derived from saved local records in Profile and Analytics.
 - **100% On-Device & Private** — No sign-in, no telemetry, no ad SDK, no `INTERNET` permission, and `allowBackup="false"`. Your phone is the sole source of truth.
 
 ---
@@ -58,7 +67,7 @@ A personal, offline-first Android productivity app for intentional screen time, 
 | **Habits & Daily Planner** | Routine groups (*Morning*, *Anytime*, *Evening*), daily times or calendar-only entries, Home check-ins, 4-week heatmap, current/best streaks, and a horizontal midnight–11:30 PM (48 half-hour slots) planner with drag-and-drop, tap-to-place, per-date overrides, and one-tap undo. |
 | **Tasks & Quick Alarms** | CRUD tasks with checklists/subtasks, recurrence, independent reminders and ringing alarms, quick alarm creation, 5-minute notification warning + full-screen alarm at the scheduled time, **Universal alarm sound** picker, in-call silencing, snooze, and a **12/24-hour** clock toggle. |
 | **Analytics & Export** | Today, yesterday, 7/30-day, month, year, and custom ranges; category ring, app rankings, trend bars, hourly heatmap, achievement badges, explicit 60-year usage projection, and **CSV export** (`date,package,foreground_ms,openings,longest_session_ms`). |
-| **Profile & Controls** | Optional profile fields (name, role/course, school/workplace, intention), daily rotating Home quote, **Daily motivation** (on by default in the morning), **Permission centre** with troubleshooting checks, and one-tap permanent data wipe. |
+| **Profile & Controls** | Optional profile fields (name, role/course, school/workplace, intention), twice-daily Home reading, **Daily motivation** (on by default at 8 AM and 8 PM), **Permission centre** with troubleshooting checks, and one-tap permanent data wipe. |
 
 ### How the Daily Score Works
 
@@ -79,18 +88,18 @@ The daily score is a personal progress indicator (normalized over available comp
 ```text
 ProBoo/
 ├── app/
-│   ├── schemas/com.proboo.app.data.ProDatabase/   # Exported Room schemas (v1–v6)
+│   ├── schemas/com.proboo.app.data.ProDatabase/   # Exported Room schemas (v1–v7)
 │   └── src/
 │       ├── main/java/com/proboo/app/
 │       │   ├── ProBoo.kt                          # @HiltAndroidApp + background scheduling
 │       │   ├── MainActivity.kt                    # Single-activity Compose + SplashScreen host
-│       │   ├── data/                              # Room DB v6, Usage history, Habits, Tone settings
+│       │   ├── data/                              # Room DB v7, Notes, Usage history, Habits, Tone settings
 │       │   ├── domain/                            # Disjoint timeline & daily score logic
 │       │   ├── focus/                             # Timer, FocusAlerts, FocusAlarmActivity & wallet
 │       │   ├── limits/                            # LimitService, rule reducers, alerts, recovery & UI
 │       │   ├── tasks/                             # Recurrence, scheduler, RingService & AlarmActivity
 │       │   ├── ui/                                # Shell, Design, Home, Analytics, Habits, Planner, Library
-│       │   └── widgets/                           # Home widget & Quick Settings Focus tile
+│       │   └── widgets/                           # Home widgets & Quick Settings Focus tile
 │       ├── main/res/                              # Manrope font, adaptive icon, widget & XML configs
 │       ├── test/                                  # JVM unit tests
 │       └── androidTest/                           # Room migration, navigation, focus, wallet & task tests
@@ -134,7 +143,7 @@ Every sensitive permission is optional and controlled inside **Settings → Perm
 ## Getting Started
 
 ### Install Latest Release
-Download **`ProBoo-v5.0.6.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
+Download **`ProBoo-v6.0.0.apk`** from [GitHub Releases](https://github.com/bansirajsinh/ProBoo/releases/latest) on an **Android 10+ (API 29+)** device, open it, allow installs from that source if prompted, and verify its SHA-256 against `ProBoo.apk.sha256` if desired.
 
 ### Build & Run in Android Studio
 1. Clone this repository:
@@ -171,7 +180,7 @@ adb shell am start -n com.proboo.app/.MainActivity
 ## Testing
 
 - **JVM unit tests** cover timeline calculations, daily scores, focus rewards, alert guards, app limits, free hours, visit balance, reset windows, switch recovery, task scheduling, alarm phases, routine library, and habits.
-- **Instrumented Android tests** cover Room migrations (`v1 → v6`), navigation, snackbar behavior, alert gestures, timer completion, concurrent wallet claims, permission state, protected packages, and task/alarm editing.
+- **Instrumented Android tests** cover Room migrations (`v1 → v7`), navigation, snackbar behavior, alert gestures, timer completion, concurrent wallet claims, permission state, protected packages, task/alarm editing, dated notes and widget rendering.
 - Run connected tests only on a disposable test device or emulator:
   ```bash
   ./gradlew :app:connectedDebugAndroidTest
@@ -203,7 +212,7 @@ Run these commands from the repository root with your existing GitHub credential
 ## License & Attribution
 
 - **Font:** [Manrope](licenses/Manrope-OFL.txt) bundled under the SIL Open Font License.
-- **Version:** `5.0.6` (`versionCode 27`) — Personal testing build.
+- **Version:** `6.0.0` (`versionCode 33`) — Personal testing build.
 
 <div align="center">
 

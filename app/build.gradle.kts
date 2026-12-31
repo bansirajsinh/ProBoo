@@ -12,8 +12,8 @@ android {
         applicationId = "com.proboo.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 27
-        versionName = "5.0.6"
+        versionCode = 33
+        versionName = "6.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

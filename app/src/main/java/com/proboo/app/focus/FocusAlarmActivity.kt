@@ -1,5 +1,8 @@
 package com.proboo.app.focus
 
+import com.proboo.app.ui.GlassField
+
+import com.proboo.app.ui.WaterText as TextButton
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -168,7 +171,7 @@ private fun AlarmReview(
                         Hint(listOfNotNull(session.label.takeIf { it.isNotBlank() },
                             "${session.interruptions} interruptions").joinToString("  ·  "))
                         if (session.taskId != null) Hint("This saves your focus session. Review the linked task in Tasks.")
-                        OutlinedTextField(value = result, onValueChange = { result = it.take(500) },
+                        GlassField(value = result, onValueChange = { result = it.take(500) },
                             modifier = Modifier.fillMaxWidth(), maxLines = 4, shape = MaterialTheme.shapes.medium,
                             label = { Text(if (workProof) "What did you finish?" else "Outcome (optional)") })
                     } else if (isBreak) {

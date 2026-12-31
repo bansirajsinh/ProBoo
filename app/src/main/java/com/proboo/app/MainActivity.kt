@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         model.pauseDashboard()
+        com.proboo.app.widgets.WidgetUpdates.notifyChanged(this)
         super.onStop()
     }
 

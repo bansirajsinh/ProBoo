@@ -1,6 +1,8 @@
 package com.proboo.app.ui
 
-import android.app.DatePickerDialog
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterChip as FilterChip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -68,24 +70,28 @@ import kotlin.math.*
     }
     var all by rememberSaveable { mutableStateOf(false) }
     var line by rememberSaveable { mutableStateOf(false) }
-    fun pick(start:LocalDate,callback:(LocalDate)->Unit) {
-        DatePickerDialog(context,{_,y,m,d->callback(LocalDate.of(y,m+1,d))},start.year,start.monthValue-1,start.dayOfMonth)
-            .apply { datePicker.maxDate=System.currentTimeMillis(); show() }
+    var picking by rememberSaveable { mutableIntStateOf(0) }
+    var startKey by rememberSaveable { mutableLongStateOf(0L) }
+    if(picking==1) GlassDatePicker(from, "Start date", facts.tasks, maximum=today, close={picking=0}) {
+        startKey=it.toEpochDay(); picking=2
+    }
+    if(picking==2) {
+        val start = LocalDate.ofEpochDay(startKey)
+        val last = minOf(today, start.plusDays(365))
+        GlassDatePicker(to.coerceIn(start,last), "End date", facts.tasks, start, last, {picking=0}) {
+            a=startKey; b=it.toEpochDay(); period="Custom"; picking=0
+        }
     }
     fun week(end:LocalDate): Long? {
         val list=(0..6).map {facts.byDay[end.minusDays(it.toLong())] ?: return null}
         return list.flatten().sumOf {it.ms}
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=gutter,verticalArrangement=sectionSpacing) {
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=controlSpacing) {
                 listOf("Today","Yesterday","7 days","30 days","Month","Year","Custom").forEach { label->
                     FilterChip(period==label,{
-                        if(label=="Custom")pick(from) { start->pick(to) {end->
-                            if(end<start || ChronoUnit.DAYS.between(start,end)>365)
-                                vm.message.value="Choose an end date within 366 days of the start."
-                            else {a=start.toEpochDay();b=end.toEpochDay();period=label}
-                        }} else period=label
+                        if(label=="Custom") picking=1 else period=label
                     },{Text(label)})
                 }
             }

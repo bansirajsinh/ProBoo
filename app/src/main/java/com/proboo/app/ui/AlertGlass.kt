@@ -1,5 +1,7 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterText as TextButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween

@@ -228,8 +228,9 @@ class TaskRepository @Inject constructor(
         checkNotNull(dao.find(saved.item.id))
     }
 
-    suspend fun setDone(id: Long, done: Boolean, expectedAt: Long? = null) = locked {
+    suspend fun setDone(id: Long, done: Boolean, expectedAt: Long? = null, widgetDue: Long? = null) = locked {
         val p = dao.find(id) ?: return@locked
+        if (widgetDue != null && (p.item.habitKey != null || p.item.archived || p.item.due != widgetDue)) return@locked
         if (done == (p.item.completed != null)) return@locked
         if (expectedAt != null && ringing.value.none { it.item.id == id && it.at == expectedAt } &&
             p.reminder?.let { (it.delivered && it.time == expectedAt) ||

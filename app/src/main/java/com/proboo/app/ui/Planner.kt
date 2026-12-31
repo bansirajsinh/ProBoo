@@ -1,5 +1,8 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterIcon as IconButton
+import com.proboo.app.ui.WaterDialog as AlertDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -79,7 +82,9 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
     val routine = rememberRoutine(vm)
     val today by vm.today.collectAsStateWithLifecycle()
     var dayKey by rememberSaveable { mutableStateOf(today.plusDays(1).toString()) }
-    val day = LocalDate.parse(dayKey)
+    val day = maxOf(today, LocalDate.parse(dayKey))
+    val notes by remember(vm) { vm.database.notes().calendar() }.collectAsStateWithLifecycle(emptyList())
+    val taskDates by vm.tasks.stats.collectAsStateWithLifecycle(emptyList())
     val list = remember(routine, day) { routine.schedule(day) }
     val bySlot = remember(list) { list.groupBy { it.minute / 30 } }
     val timeline = rememberLazyListState(initialFirstVisibleItemIndex = 18)
@@ -160,10 +165,10 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
             }
         }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(gutter),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            PlannerDates(today, day) { dayKey = it.toString() }
-            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            verticalArrangement = sectionSpacing) {
+            PlannerDates(today, day, taskDates, notes) { dayKey = it.toString() }
+            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = controlSpacing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Habits", Modifier.weight(1f), style = fonts.titleMedium)
                     TextButton({ open("habits") }) { Text("Manage") }
@@ -183,7 +188,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                         Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
                     }
                 } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(routine.habits, key = { it.id }) { habit ->
                             val active = current?.id == habit.id
                             Row(Modifier.dragSource(targets, "tray-${habit.id}", habit)
@@ -205,7 +210,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
             PlanHeading("Timeline", "30 min")
             LazyRow(state = timeline, modifier = Modifier.fillMaxWidth()
                 .onGloballyPositioned { targets.strip = it },
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(48, key = { it }) { index ->
                     val scheduled = bySlot[index].orEmpty()
                     val first = scheduled.firstOrNull()
@@ -216,7 +221,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                             if (current == null) slotChoice = index else place(current, index)
                         }.heightIn(min = 112.dp).padding(horizontal = 10.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        verticalArrangement = controlSpacing) {
                         Text(time, style = fonts.titleSmall, color = if (active || first != null) colors.primary
                             else colors.onSurface, textAlign = TextAlign.Center)
                         if (first == null) {
@@ -236,7 +241,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                     }
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(listOf(0, 12, 18, 24, 30, 36, 42, 47)) { index ->
                     val label = habitTime(index * 30)
                     val here by remember(index) { derivedStateOf { timeline.firstVisibleItemIndex == index } }
@@ -295,6 +300,7 @@ fun Planner(vm: MainModel, open: (String) -> Unit) {
                 }
                 HabitPermissionHint(vm, list.any { it.alert.remind }, list.any { it.alert.ring }, open)
             }
+            CalendarNotes(day, notes, open)
             if (routine.habits.isNotEmpty()) Text(
                 "Moving a habit changes this date only. Edit its daily time and alerts with the pencil.",
                 style = fonts.bodySmall, color = colors.onSurfaceVariant)

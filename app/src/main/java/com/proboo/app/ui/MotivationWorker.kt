@@ -1,6 +1,7 @@
 package com.proboo.app.ui
 
 import android.annotation.SuppressLint
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -36,6 +37,11 @@ internal object DailyMotivation {
     private const val WORK = "proboo_motivation"
     private const val ID = 12031
     private val windowKey = stringPreferencesKey("time_window")
+    private val twiceKey = booleanPreferencesKey("twice_daily")
+    private val lastSlot = longPreferencesKey("sent_slot")
+    fun twiceDaily(context: Context) = context.motivationData.data.map { data ->
+        data[twiceKey] ?: (data[windowKey] == ReminderWindow.MORNING.name)
+    }
     private val lastDay = longPreferencesKey("sent_on")
     private val mutex = Mutex()
 
@@ -55,6 +61,7 @@ internal object DailyMotivation {
             if (prefs[windowKey] == null) {
                 context.motivationData.edit { it[windowKey] = selection?.name ?: OFF }
             }
+            ReadingAlarm.plan(context, selection != null && (prefs[twiceKey] ?: (selection == ReminderWindow.MORNING)))
             if (selection != null) {
                 val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
                 // The preference is on even before Android grants notifications.
@@ -74,10 +81,10 @@ internal object DailyMotivation {
     private fun createChannel(manager: NotificationManager) {
         manager.createNotificationChannel(NotificationChannel(
             CHANNEL, "Daily motivation", NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "One quiet daily reminder during the selected time window." })
+        ).apply { description = "Quiet readings at the times chosen in ProBoo." })
     }
 
-    suspend fun schedule(context: Context, value: ReminderWindow?) = withContext(Dispatchers.IO) {
+    suspend fun schedule(context: Context, value: ReminderWindow?, twice: Boolean = false) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val wm = WorkManager.getInstance(context)
             val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
@@ -93,8 +100,12 @@ internal object DailyMotivation {
                     .setInitialDelay(value.delay(ZonedDateTime.now()), TimeUnit.MILLISECONDS).build()
                 wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)
                     .result.get()
-                context.motivationData.edit { it[windowKey] = value.name }
+                context.motivationData.edit {
+                    it[windowKey] = value.name
+                    it[twiceKey] = twice
+                }
             }
+            ReadingAlarm.plan(context, value != null && twice)
         }
         Unit
     }
@@ -104,20 +115,23 @@ internal object DailyMotivation {
         val prefs = context.motivationData.data.first()
         val window = ReminderWindow.entries.firstOrNull { it.name == prefs[windowKey] } ?: return@withLock
         val day = now.toLocalDate()
-        if (!window.includes(now) || prefs[lastDay] == day.toEpochDay()) return@withLock
+        val twice = prefs[twiceKey] ?: (window == ReminderWindow.MORNING)
+        val slot = ReadingShelf.slot(now)
+        if (!shouldDeliver(now,window,twice,prefs[lastDay],prefs[lastSlot])) return@withLock
         val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
         if (!manager.areNotificationsEnabled() || manager.getNotificationChannel(CHANNEL)?.importance == 0) return@withLock
-        val message = MotivationPlan.quote(day)
+        val reading = ReadingShelf.at(now)
+        val message = reading.display
         val tap = PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java)
-            .putExtra("route", "focus").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            .putExtra("route", "readings").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification).setContentTitle("A moment for yourself")
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(reading.credit)
             .setContentText(message).setContentIntent(tap).setAutoCancel(true)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message + "\nTap to open Focus."))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message + "\n" + reading.book))
             .setOnlyAlertOnce(true).setTimeoutAfter(TimeUnit.HOURS.toMillis(4)).build()
         manager.notify(CHANNEL, ID, notice)
-        context.motivationData.edit { it[lastDay] = day.toEpochDay() }
+        context.motivationData.edit { it[lastDay] = day.toEpochDay(); it[lastSlot] = slot }
         Unit
     }
 }

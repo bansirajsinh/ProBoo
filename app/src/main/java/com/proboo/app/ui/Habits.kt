@@ -1,6 +1,12 @@
 package com.proboo.app.ui
 
-import android.app.TimePickerDialog
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterOutline as FilledTonalButton
+import com.proboo.app.ui.WaterIcon as IconButton
+import com.proboo.app.ui.WaterChip as FilterChip
+import com.proboo.app.ui.WaterDialog as AlertDialog
+import com.proboo.app.ui.GlassClock
 import android.database.sqlite.SQLiteConstraintException
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -110,7 +116,7 @@ fun HabitScreen(vm: MainModel, open: (String) -> Unit) {
         routine.habits.sortedBy { routine.minute(it.id, today) ?: Int.MAX_VALUE }
     }
     val complete = ordered.count { routine.checked(it.id, today) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = gutter, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = gutter, verticalArrangement = sectionSpacing) {
         item("intro") {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,7 +176,7 @@ fun HabitScreen(vm: MainModel, open: (String) -> Unit) {
                 }
                 Hint("${days.count { it >= today.minusDays(27) }}/28 days  ·  Streak $streak  ·  Best $best")
                 var selected by rememberSaveable(today.toString()) { mutableStateOf(today.toString()) }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = controlSpacing) {
                     repeat(7) {
                         val date = today.minusDays((6 - it).toLong())
                         FilterChip(selected == date.toString(), { selected = date.toString() },
@@ -225,12 +231,12 @@ internal fun HabitEditor(
     AlertDialog(onDismissRequest = { if (!saving) close() },
         title = { Text(if (habit == null) "New habit" else "Edit habit") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it.take(64) }, Modifier.fillMaxWidth(),
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = controlSpacing) {
+                GlassField(name, { name = it.take(64) }, Modifier.fillMaxWidth(),
                     label = { Text("Habit name") }, singleLine = true)
-                OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(),
+                GlassField(description, { description = it.take(500) }, Modifier.fillMaxWidth(),
                     label = { Text("Description") }, minLines = 2, maxLines = 5)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = controlSpacing) {
                     listOf("Morning", "Anytime", "Evening").forEach { label ->
                         FilterChip(period == label, {
                             period = label
@@ -243,9 +249,10 @@ internal fun HabitEditor(
                     }
                 }
                 HabitSwitch("Daily time", daily) { daily = it }
+                var clockOpen by rememberSaveable { mutableStateOf(false) }
+                if (clockOpen) GlassClock(minute,{clockOpen=false}) { minute=it; clockOpen=false }
                 if (daily) OutlinedButton({
-                    TimePickerDialog(context, { _, h, m -> minute = h * 60 + m },
-                        minute / 60, minute % 60, ToneSettings.use24(context)).show()
+                    clockOpen=true
                 }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Every day  ·  ${habitTime(minute)}")
                 }

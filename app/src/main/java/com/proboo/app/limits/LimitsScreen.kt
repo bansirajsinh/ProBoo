@@ -1,6 +1,14 @@
 package com.proboo.app.limits
 
-import android.app.TimePickerDialog
+import com.proboo.app.ui.GlassField
+
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterIcon as IconButton
+import com.proboo.app.ui.WaterChip as FilterChip
+import com.proboo.app.ui.WaterDialog as AlertDialog
+import com.proboo.app.ui.GlassClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -119,8 +127,8 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, perm
     val nudges = apps.count { byPackage[it.pkg]?.nudgeOnly() == true }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 36.dp),
+        verticalArrangement = com.proboo.app.ui.sectionSpacing
     ) {
         item("status") {
             Surface(
@@ -177,7 +185,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, perm
         item("recovery") {
             var enabled by remember { mutableStateOf(LimitRecovery.enabled(context)) }
             var show by rememberSaveable { mutableStateOf(false) }
-            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Toggle("Keep limits active", enabled) {
                     enabled = it
                     LimitRecovery.set(context, it)
@@ -210,15 +218,13 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, perm
             }
         }
         item("find") {
-            OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
+            GlassField(search, { search = it }, search = true, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp), placeholder = { Text("Search apps or categories") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (search.isNotEmpty()) IconButton(onClick = { search = "" }) {
-                        Icon(Icons.Rounded.Close, "Clear search")
-                    } else IconButton(onClick = { reload++ }) {
+                trailingIcon = if (search.isNotEmpty()) null else {
+                    { IconButton(onClick = { reload++ }) {
                         Icon(Icons.Rounded.Refresh, "Refresh installed apps")
-                    }
+                    } }
                 })
         }
         item("filter") {
@@ -270,7 +276,7 @@ fun LimitsScreen(repo: LimitRepository, active: Boolean, focusing: Boolean, perm
             val info = daily[app.pkg]
             Surface(modifier=Modifier.glass(),shape = shape, color = Color.Transparent,
                 contentColor=colors.onSurface, onClick = { startEnabled = false; selection = app.pkg }) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = com.proboo.app.ui.controlSpacing) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppBadge(repo, app)
                         Spacer(Modifier.width(14.dp))
@@ -438,7 +444,7 @@ private fun LimitEditor(repo: LimitRepository, app: InstalledApp, initial: AppLi
                                 }, label = { Text(category) })
                         }
                     }
-                    if (custom) OutlinedTextField(r.category, { r = r.copy(category = it.take(32)) },
+                    if (custom) GlassField(r.category, { r = r.copy(category = it.take(32)) },
                         Modifier.fillMaxWidth(), singleLine = true, label = { Text("Category name") })
                     if (essential) {
                         Text("Essential apps stay accessible, including during focus.", color = colors.primary)
@@ -606,7 +612,7 @@ private fun Toggle(label: String, value: Boolean, changed: (Boolean) -> Unit) {
 
 @Composable
 private fun Amount(label: String, value: Int, range: IntRange, changed: (Int) -> Unit) {
-    OutlinedTextField(if (value < 0) "" else value.toString(), {
+    GlassField(if (value < 0) "" else value.toString(), {
         if (it.length <= 4 && it.all(Char::isDigit)) changed(it.toIntOrNull() ?: -1)
     }, Modifier.fillMaxWidth(), label = { Text("$label (${range.first}–${range.last})") },
         singleLine = true, shape = RoundedCornerShape(14.dp), isError = value !in range,
@@ -616,8 +622,10 @@ private fun Amount(label: String, value: Int, range: IntRange, changed: (Int) ->
 @Composable
 private fun ClockButton(label: String, minutes: Int, change: (Int) -> Unit) {
     val context = LocalContext.current
+    var clockOpen by remember { mutableStateOf(false) }
+    if(clockOpen) GlassClock(minutes,{clockOpen=false}) { clockOpen=false; change(it) }
     OutlinedButton(onClick = {
-        TimePickerDialog(context, { _, h, m -> change(h * 60 + m) }, minutes / 60, minutes % 60, ToneSettings.use24(context)).show()
+        clockOpen=true
     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(label, Modifier.weight(1f))
         Text(time(minutes))

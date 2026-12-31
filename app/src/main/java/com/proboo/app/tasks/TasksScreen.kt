@@ -1,7 +1,12 @@
 package com.proboo.app.tasks
 
-import android.app.DatePickerDialog
-import android.content.Context
+import com.proboo.app.ui.GlassField
+
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterIcon as IconButton
+import com.proboo.app.ui.WaterChip as FilterChip
+import com.proboo.app.ui.GlassMonth
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
@@ -40,20 +45,14 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.*
 
 internal val priorities = listOf("Urgent", "High", "Medium", "Low")
-private val views = listOf("Today", "Tomorrow", "Upcoming", "All tasks", "Completed", "Pending",
-    "Overdue", "Calendar", "Priority", "Category", "Archived")
+private val views = listOf("Today", "Tomorrow", "Calendar", "Upcoming", "All tasks", "Completed", "Pending",
+    "Overdue", "Priority", "Category", "Archived")
 private val sortOptions = listOf("Due date", "Priority", "Category", "Title", "Newest", "Manual")
-private val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM")
 @Composable
 internal fun Long.label(): String {
     val date = local()
     return date.format(DateTimeFormatter.ofPattern("d MMM")) + " · " +
         date.format(taskTime(ToneSettings.use24(LocalContext.current)))
-}
-
-internal fun Context.pickDay(day: LocalDate, selected: (LocalDate) -> Unit) {
-    DatePickerDialog(this, { _, y, m, d -> selected(LocalDate.of(y, m + 1, d)) },
-        day.year, day.monthValue - 1, day.dayOfMonth).show()
 }
 
 class TaskDraftModel : ViewModel() {
@@ -156,7 +155,9 @@ private fun visibleTasks(
 
 @Composable
 fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
-    focus: (Long, String) -> Unit, permissions: () -> Unit, library: (() -> Unit)? = null) {
+    focus: (Long, String) -> Unit, permissions: () -> Unit, library: (() -> Unit)? = null,
+    requestedDate: Long? = null, noteDao: com.proboo.app.data.NoteDao? = null,
+    open: (String) -> Unit = {}, dateConsumed: () -> Unit = {}) {
     val model: TaskDraftModel = viewModel()
     val list = taskPlans(repo)
     val scope = rememberCoroutineScope()
@@ -186,6 +187,16 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
         model.open(newTask(start))
     }
 
+    LaunchedEffect(requestedDate) {
+        if (requestedDate != null) {
+            calendar = requestedDate
+            view = "Calendar"
+            query = ""
+            sort = "Due date"
+            state.scrollToItem(0)
+            dateConsumed()
+        }
+    }
     LaunchedEffect(add) { if (add) { create(); consumed() } }
     LaunchedEffect(error) {
         error?.let { snack.showSnackbar(it); repo.error.value = null }
@@ -200,11 +211,11 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
     }
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = state, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 108.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(state = state, contentPadding = PaddingValues(20.dp, 12.dp, 20.dp, 112.dp),
+            verticalArrangement = com.proboo.app.ui.sectionSpacing) {
             item("views") {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = com.proboo.app.ui.controlSpacing) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                         Text("${rows.count { it.item.completed != null }} of ${rows.size} done",
                             Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         if (library != null) IconButton(library) {
@@ -230,7 +241,7 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
                         }
                     }
                     AnimatedVisibility(search) {
-                        OutlinedTextField(query, { query = it }, label = { Text("Search this view") },
+                        GlassField(query, { query = it }, search = true, label = { Text("Search this view") },
                             singleLine = true, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             shape = RoundedCornerShape(16.dp))
                     }
@@ -246,16 +257,15 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
                             facet) { facet = it }
                     }
                     if (view == "Calendar") {
-                        val ctx = LocalContext.current
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton({ calendar-- }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
-                            TextButton({ ctx.pickDay(filterDay) { calendar = it.toEpochDay() } }, Modifier.weight(1f)) {
-                                Icon(Icons.Outlined.CalendarMonth, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(filterDay.format(dateFormat))
-                            }
-                            IconButton({ calendar++ }) { Icon(Icons.Outlined.ChevronRight, "Next day") }
-                        }
+                        val dates = remember(list) { list.filterNot { it.item.archived }.map { p ->
+                            val t = p.item
+                            TaskStat(t.id,t.title,t.due,t.completed)
+                        } }
+                        val notes by remember(noteDao) {
+                            noteDao?.calendar() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+                        }.collectAsStateWithLifecycle(emptyList())
+                        GlassMonth(filterDay, dates, notes=notes) { calendar = it.toEpochDay() }
+                        if (noteDao!=null) com.proboo.app.ui.CalendarNotes(filterDay,notes,open)
                     }
                     if (sort == "Manual" && query.isBlank())
                         Text("Drag the handles to reorder tasks", style = MaterialTheme.typography.bodySmall)
@@ -359,12 +369,9 @@ fun TasksScreen(repo: TaskRepository, add: Boolean, consumed: () -> Unit,
 internal fun Chips(items: List<String>, picked: String, select: (String) -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(picked) { if (picked == items.firstOrNull()) scroll.scrollTo(0) }
-    Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items.forEach { choice ->
-            FilterChip(choice == picked, { select(choice) }, { Text(choice) }, shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+            FilterChip(choice == picked, { select(choice) }, { Text(choice) }, shape = CircleShape)
         }
     }
 }

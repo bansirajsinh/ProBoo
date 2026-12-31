@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.service.quicksettings.TileService
 import android.widget.RemoteViews
 import com.proboo.app.MainActivity
@@ -13,9 +14,10 @@ import com.proboo.app.R
 
 private fun Context.route(screen: String) = Intent(this, MainActivity::class.java)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    .setData(Uri.Builder().scheme("proboo").authority("open").appendPath(screen).build())
     .putExtra("route", screen)
 
-private fun Context.shortcut(screen: String) = PendingIntent.getActivity(
+internal fun Context.shortcut(screen: String) = PendingIntent.getActivity(
     this, screen.hashCode(), route(screen), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 )
 

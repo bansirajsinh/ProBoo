@@ -29,7 +29,7 @@ class DeviceAlarmTest {
                 DailyMotivation.ensureDefault(ctx)
                 if (kind == "optout") {
                     assertNull(DailyMotivation.setting(ctx).first())
-                    DailyMotivation.schedule(ctx, ReminderWindow.MORNING)
+                    DailyMotivation.schedule(ctx, ReminderWindow.MORNING, true)
                     return@runBlocking
                 }
                 assertEquals(ReminderWindow.MORNING, DailyMotivation.setting(ctx).first())
@@ -40,11 +40,27 @@ class DeviceAlarmTest {
                 DailyMotivation.deliver(ctx, morning)
                 delay(1200)
                 assertEquals(1, count())
+                val firstPost=manager.activeNotifications.single { it.tag==DailyMotivation.CHANNEL }
+                assertEquals(com.proboo.app.ui.ReadingShelf.at(morning).display,
+                    firstPost.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
                 manager.cancel(DailyMotivation.CHANNEL, 12031)
                 delay(800)
                 DailyMotivation.deliver(ctx, morning.plusHours(1))
                 delay(800)
                 assertEquals(0, count())
+                assertTrue(DailyMotivation.twiceDaily(ctx).first())
+                val pm=morning.plusHours(12)
+                DailyMotivation.deliver(ctx, pm)
+                delay(1200)
+                assertEquals(1,count())
+                val posted=manager.activeNotifications.single { it.tag==DailyMotivation.CHANNEL }
+                assertEquals(com.proboo.app.ui.ReadingShelf.at(pm).display,
+                    posted.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+                manager.cancel(DailyMotivation.CHANNEL,12031)
+                delay(800)
+                DailyMotivation.deliver(ctx,pm.plusMinutes(30))
+                delay(800)
+                assertEquals(0,count())
                 DailyMotivation.schedule(ctx, null)
             }
             return

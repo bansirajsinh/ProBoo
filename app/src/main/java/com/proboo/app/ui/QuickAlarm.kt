@@ -1,6 +1,10 @@
 package com.proboo.app.ui
 
-import android.app.TimePickerDialog
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterOutline as FilledTonalButton
+import com.proboo.app.ui.WaterDialog as AlertDialog
+import com.proboo.app.ui.GlassClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,14 +32,16 @@ import java.time.format.DateTimeFormatter
     val time=now.toLocalDate().atTime(minute/60,minute%60).atZone(now.zone)
     val next=if(time>now)time else time.plusDays(1)
     val allowed=access.alarms && access.alerts
+    var clockOpen by rememberSaveable { mutableStateOf(false) }
+    if(clockOpen) GlassClock(minute,{clockOpen=false}) { minute=it; clockOpen=false }
     AlertDialog(onDismissRequest={if(!saving)close()},title={Text("Quick alarm")},
         text={
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Hint("Next occurrence  ·  ${next.format(DateTimeFormatter.ofPattern("EEE, d MMM"))}")
                 FilledTonalButton({
-                    TimePickerDialog(context,{_,h,m->minute=h*60+m},minute/60,minute%60,ToneSettings.use24(context)).show()
+                    clockOpen=true
                 },Modifier.fillMaxWidth().heightIn(min=56.dp)) { Text(ToneSettings.time(context,minute),style=fonts.headlineSmall) }
-                OutlinedTextField(title,{title=it.take(80)},Modifier.fillMaxWidth(),label={ Text("Label (optional)") },singleLine=true)
+                GlassField(title,{title=it.take(80)},Modifier.fillMaxWidth(),label={ Text("Label (optional)") },singleLine=true)
                 Hint("Sound  ·  ${ToneSettings.title(context)}")
                 Hint("A notification appears five minutes before. The alarm rings at the selected time. Edit or cancel it in Tasks.")
                 if(!allowed) Text("Allow notifications and exact alarms to set a ringing alarm.",color=colors.error)

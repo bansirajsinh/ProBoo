@@ -1,0 +1,9 @@
+<!-- Android 12+ uses cell targets and previewLayout. Older launchers use the dp bounds and initialLayout. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31"
+    android:minWidth="180dp" android:minHeight="110dp"
+    android:minResizeWidth="130dp" android:minResizeHeight="108dp"
+    android:targetCellWidth="3" android:targetCellHeight="2"
+    android:initialLayout="@layout/widget_shell" android:previewLayout="@layout/widget_focus_preview"
+    android:description="@string/widget_focus_description" android:updatePeriodMillis="1800000"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" />

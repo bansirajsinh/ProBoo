@@ -1,5 +1,9 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterDialog as AlertDialog
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -145,7 +149,7 @@ fun PermissionCentre(vm:MainModel,active:Boolean) {
         }
         vm.message.value="Open Android Settings and find ProBoo under Apps."
     }
-    LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    LazyColumn(contentPadding=gutter,verticalArrangement=sectionSpacing) {
         item { Hint("Choose only the features you want. You can change any access later in Android Settings.") }
         item("limit-help") { LimitHelp() }
         item { PermissionRow(Icons.Rounded.LockClock,"App limits",

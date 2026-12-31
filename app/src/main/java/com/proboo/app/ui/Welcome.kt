@@ -1,5 +1,7 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterText as TextButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -35,10 +37,10 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
     val f=focus.toIntOrNull() ?: 0
     Panel {
         Heading("Make it personal")
-        OutlinedTextField(name,{name=it.take(20)},Modifier.fillMaxWidth(),singleLine=true,label={Text("First name")})
-        OutlinedTextField(screen,{screen=it.filter(Char::isDigit).take(4)},Modifier.fillMaxWidth(),singleLine=true,
+        GlassField(name,{name=it.take(20)},Modifier.fillMaxWidth(),singleLine=true,label={Text("First name")})
+        GlassField(screen,{screen=it.filter(Char::isDigit).take(4)},Modifier.fillMaxWidth(),singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),label={Text("Daily screen minutes")})
-        OutlinedTextField(focus,{focus=it.filter(Char::isDigit).take(4)},Modifier.fillMaxWidth(),singleLine=true,
+        GlassField(focus,{focus=it.filter(Char::isDigit).take(4)},Modifier.fillMaxWidth(),singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),label={Text("Daily focus minutes")})
         val valid=s in 1..1440 && f in 1..1440
         Hint(if(valid) "Aim for ${duration(f*60000L)} of focus and keep screen time within ${duration(s*60000L)}."
@@ -113,10 +115,10 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
     val apps by vm.limits.apps.collectAsStateWithLifecycle()
     val rules by vm.limits.rules.collectAsStateWithLifecycle(emptyList())
     var query by rememberSaveable { mutableStateOf("") }
-    LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    LazyColumn(contentPadding=gutter,verticalArrangement=sectionSpacing) {
         item {
             Hint("Mark apps as $category. Distractions get a short reminder when Accessibility is active. To block an app, enable Apply limits and save the rule.")
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("Find an app")},singleLine=true)
+            GlassField(query, {query=it}, search = true, modifier = Modifier.fillMaxWidth(),label={Text("Find an app")},singleLine=true)
         }
         items(apps.filter { it.label.contains(query,true) },key={it.pkg}) {app->
             val rule=rules.find { it.pkg==app.pkg }
@@ -133,11 +135,13 @@ private fun Goals(p: Profile, label:String, commit:(Profile)->Unit) {
 }
 
 @Composable fun SettingsPanel(vm: MainModel,p:Profile,open:(String)->Unit) {
-    LazyColumn(contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    LazyColumn(contentPadding=gutter,verticalArrangement=sectionSpacing) {
         item("limit-help") { LimitHelp() }
         item { Panel {
             listOf(Triple(Icons.Rounded.AdminPanelSettings,"Permission centre","access"),
                 Triple(Icons.Rounded.PersonOutline,"Edit profile","profile"),
+                Triple(Icons.Rounded.FormatQuote,"Reading library","readings"),
+                Triple(Icons.Rounded.Widgets,"Home screen widgets","widgets"),
                 Triple(Icons.Rounded.CalendarMonth,"Daily planner","calendar"),
                 Triple(Icons.Rounded.Spa,"Habits and routines","habits"),
                 Triple(Icons.Rounded.PrivacyTip,"Privacy and data","privacy")).forEach { (icon,label,id) ->

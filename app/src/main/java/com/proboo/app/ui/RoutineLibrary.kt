@@ -1,5 +1,7 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterIcon as IconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,7 +60,7 @@ internal fun RoutineLibrary(vm: MainModel, startWithTasks: Boolean, open: (Strin
     val list = rememberLazyListState()
     fun resetScroll() { list.requestScrollToItem(0) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().glass().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().glass().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(false, true).forEach { isTask ->
                 val picked = tasks == isTask
                 Surface(onClick = { tasks = isTask; focus.clearFocus() }, modifier = Modifier.weight(1f),
@@ -75,7 +77,7 @@ internal fun RoutineLibrary(vm: MainModel, startWithTasks: Boolean, open: (Strin
             }
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(search, { search = it; resetScroll() }, Modifier.fillMaxWidth(), singleLine = true,
+        GlassField(search, { search = it; resetScroll() }, search = true, modifier = Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("Search all 185 ideas") }, shape = RoundedCornerShape(20.dp),
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
@@ -88,8 +90,8 @@ internal fun RoutineLibrary(vm: MainModel, startWithTasks: Boolean, open: (Strin
             focus.clearFocus()
             resetScroll()
         }
-        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(top = 16.dp, bottom = 36.dp),
+            verticalArrangement = sectionSpacing) {
             item("heading") {
                 when {
                     search.isNotBlank() -> {

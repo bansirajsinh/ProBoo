@@ -1,5 +1,10 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterOutline as FilledTonalButton
+import com.proboo.app.ui.WaterChip as FilterChip
 import android.app.Activity
 import android.content.Intent
 import android.media.RingtoneManager
@@ -60,7 +65,7 @@ import kotlinx.coroutines.*
             }
         }
         Hint("One sound for every ringing task and habit, including the five-minute warning. Your phone controls the volume.")
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=controlSpacing) {
             FilledTonalButton({
                 val intent=Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_ALARM)
@@ -93,10 +98,10 @@ import kotlinx.coroutines.*
         }
         Heading("Your profile")
         Hint("All fields are optional and stay on this device.")
-        OutlinedTextField(name,{name=it.take(20)},Modifier.fillMaxWidth(),singleLine=true,label={Text("Preferred name")})
-        OutlinedTextField(role,{role=it.take(60)},Modifier.fillMaxWidth(),singleLine=true,label={Text("Role or course")})
-        OutlinedTextField(place,{place=it.take(80)},Modifier.fillMaxWidth(),singleLine=true,label={Text("College or workplace")})
-        OutlinedTextField(mission,{mission=it.take(160)},Modifier.fillMaxWidth(),maxLines=4,label={Text("What I want more time for")})
+        GlassField(name,{name=it.take(20)},Modifier.fillMaxWidth(),singleLine=true,label={Text("Preferred name")})
+        GlassField(role,{role=it.take(60)},Modifier.fillMaxWidth(),singleLine=true,label={Text("Role or course")})
+        GlassField(place,{place=it.take(80)},Modifier.fillMaxWidth(),singleLine=true,label={Text("College or workplace")})
+        GlassField(mission,{mission=it.take(160)},Modifier.fillMaxWidth(),maxLines=4,label={Text("What I want more time for")})
         Button({vm.save(p.copy(name=name,role=role.trim(),place=place.trim(),mission=mission.trim()),"Profile saved")},
             Modifier.fillMaxWidth().heightIn(min=52.dp)) {Text("Save profile")}
     }

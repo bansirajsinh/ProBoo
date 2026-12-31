@@ -1,6 +1,14 @@
 package com.proboo.app.tasks
 
-import android.app.TimePickerDialog
+import com.proboo.app.ui.GlassField
+
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterIcon as IconButton
+import com.proboo.app.ui.WaterChip as FilterChip
+import com.proboo.app.ui.GlassDatePicker
+import com.proboo.app.ui.GlassClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -93,9 +101,9 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                 }
                 Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f)
                     .verticalScroll(rememberScrollState()).padding(20.dp, 8.dp, 20.dp, 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.fillMaxWidth().glass().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Field("Task title", t.title) { update(t.copy(title = it)) }
                         Field("Description", t.description, multi = true) { update(t.copy(description = it)) }
                     }
@@ -197,7 +205,7 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
                         Icon(if (extra) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
                     }
                     AnimatedVisibility(extra) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             NumberField("Estimated minutes", t.estimate) { update(t.copy(estimate = it)) }
                             NumberField("Actual minutes", t.actual) { update(t.copy(actual = it)) }
                             Field("Tags", t.tags) { update(t.copy(tags = it)) }
@@ -213,13 +221,13 @@ internal fun TaskEditor(draft: Plan, model: TaskDraftModel, permissions: () -> U
 
 @Composable
 private fun Field(label: String, value: String, multi: Boolean = false, update: (String) -> Unit) {
-    OutlinedTextField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = !multi,
+    GlassField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = !multi,
         shape = RoundedCornerShape(16.dp))
 }
 
 @Composable
 private fun NumberField(label: String, value: Int, update: (Int) -> Unit) {
-    OutlinedTextField(if (value == 0) "" else value.toString(),
+    GlassField(if (value == 0) "" else value.toString(),
         { if (it.length <= 5 && it.all(Char::isDigit)) update(it.toIntOrNull() ?: 0) },
         Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp))
@@ -238,19 +246,24 @@ private fun Moment(label: String, time: Long, selected: (Long) -> Unit) {
     val ctx = LocalContext.current
     val date = time.local()
     val use24 = ToneSettings.use24(ctx)
+    var picker by rememberSaveable { mutableStateOf("") }
+    if (picker=="date") GlassDatePicker(date.toLocalDate(), "$label date", close={picker=""}) {
+        picker=""; selected(it.atTime(date.toLocalTime()).millis())
+    }
+    if (picker=="time") GlassClock(date.hour*60 + date.minute, {picker=""}) {
+        picker=""; selected(date.toLocalDate().atTime(it/60, it%60).millis())
+    }
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({
-                ctx.pickDay(date.toLocalDate()) { selected(it.atTime(date.toLocalTime()).millis()) }
+                picker="date"
             }, Modifier.weight(1.5f).heightIn(min = 48.dp).semantics { contentDescription = "$label date" },
                 contentPadding = PaddingValues(8.dp)) {
                 Text(date.format(DateTimeFormatter.ofPattern("d MMM yyyy")))
             }
             OutlinedButton({
-                TimePickerDialog(ctx, { _, hour, minute ->
-                    selected(date.toLocalDate().atTime(hour, minute).millis())
-                }, date.hour, date.minute, use24).show()
+                picker="time"
             }, Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$label time" },
                 contentPadding = PaddingValues(8.dp)) {
                 Text(date.format(taskTime(use24)))

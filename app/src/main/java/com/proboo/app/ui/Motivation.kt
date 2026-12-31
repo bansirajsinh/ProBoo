@@ -1,5 +1,7 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterChip as FilterChip
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
@@ -37,6 +39,7 @@ fun MotivationSettings(vm: MainModel, permissions: () -> Unit) {
         }
     }
     val active by schedule.collectAsStateWithLifecycle(null)
+    val twice by remember(app) { DailyMotivation.twiceDaily(app) }.collectAsStateWithLifecycle(true)
     var channelBlocked by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     LifecycleResumeEffect(app) {
@@ -45,7 +48,7 @@ fun MotivationSettings(vm: MainModel, permissions: () -> Unit) {
         onPauseOrDispose { }
     }
 
-    fun setReminder(value: ReminderWindow?) {
+    fun setReminder(value: ReminderWindow?, both: Boolean = false) {
         if (saving) return
         if (value != null && !access.alerts) {
             permissions()
@@ -54,7 +57,7 @@ fun MotivationSettings(vm: MainModel, permissions: () -> Unit) {
         saving = true
         vm.runAction {
             try {
-                DailyMotivation.schedule(app, value)
+                DailyMotivation.schedule(app, value, both)
             } finally {
                 saving = false
             }
@@ -65,10 +68,10 @@ fun MotivationSettings(vm: MainModel, permissions: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Heading("Daily motivation")
-            Hint(if (active != null && !access.alerts) "Allow notifications to receive your daily quote."
-                else "One quiet quote each day. Tap it to open Focus.")
+            Hint(if (active != null && !access.alerts) "Allow notifications to receive your readings."
+                else "Tap a notification to open the reading library.")
         }
-        Switch(checked = active != null, onCheckedChange = { setReminder(if (it) ReminderWindow.MORNING else null) },
+        Switch(checked = active != null, onCheckedChange = { setReminder(if (it) ReminderWindow.MORNING else null, it) },
             enabled = !saving && (active != null || (access.alerts && !channelBlocked)),
             modifier = Modifier.semantics { contentDescription = "Daily motivation reminders" })
     }
@@ -83,29 +86,34 @@ fun MotivationSettings(vm: MainModel, permissions: () -> Unit) {
         }) { Text("Review muted motivation channel") }
     }
     active?.let { current ->
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = controlSpacing) {
+            FilterChip(selected=twice, onClick={setReminder(ReminderWindow.MORNING,true)},
+                enabled=!saving && access.alerts && !channelBlocked, label={Text("Every 12 hours")})
             ReminderWindow.entries.forEach { window ->
-                FilterChip(selected = current == window, label = { Text(window.title) },
+                FilterChip(selected = !twice && current == window, label = { Text(window.title) },
                     enabled = !saving && access.alerts && !channelBlocked,
-                    onClick = { if (current != window) setReminder(window) })
+                    onClick = { if (twice || current != window) setReminder(window) })
             }
         }
         val fmt = DateTimeFormatter.ofPattern(if (ToneSettings.use24(context)) "HH:mm" else "h:mm a")
         val start = LocalTime.of(current.from, 0).format(fmt)
         val end = LocalTime.of(current.until, 0).format(fmt)
-        Hint("Between $start and $end, local time. If Android delays delivery past this window, the reminder is skipped.")
+        if (twice) Hint("At ${LocalTime.of(8,0).format(fmt)} and ${LocalTime.of(20,0).format(fmt)}. Battery saving may delay a reminder.")
+        else Hint("Between $start and $end, local time. If Android delays delivery past this window, the reminder is skipped.")
     }
 }
 
 @Composable
 fun MotivationHome(vm: MainModel) {
-    val day by vm.today.collectAsStateWithLifecycle()
+    val reading = currentReading(vm)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Rounded.FormatQuote, null, tint = colors.primary)
-            Text("Today’s reminder", style = fonts.labelLarge, color = colors.primary)
+            Text("Daily motivation", style = fonts.labelLarge, color = colors.primary)
         }
-        Text(MotivationPlan.quote(day), style = fonts.titleMedium)
+        Text(reading.display, style = fonts.titleMedium)
+        Text(reading.credit, style=fonts.titleSmall, color=colors.primary)
+        Text(reading.book, style=fonts.bodySmall, color=colors.onSurfaceVariant)
     }
 }
 
@@ -118,6 +126,7 @@ private fun yearLabel(value: Double): String {
 @Composable
 fun MotivationReport(vm: MainModel, totalMs: Long, recordedDays: Int) {
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val reading = currentReading(vm)
     val years = MotivationPlan.years(totalMs, recordedDays)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -126,11 +135,11 @@ fun MotivationReport(vm: MainModel, totalMs: Long, recordedDays: Int) {
         }
         if (years == null) {
             Hint("Choose a range with recorded screen time to see a 60-year projection.")
-            Text(MotivationPlan.quote(java.time.LocalDate.now().plusDays(1)),style=fonts.titleMedium)
+            Text(reading.display + "  ·  " + reading.credit,style=fonts.titleMedium)
             return@Panel
         }
         val daily = totalMs / recordedDays
-        Text(MotivationPlan.quote(java.time.LocalDate.now().plusDays(1)),style=fonts.titleMedium)
+        Text(reading.display + "  ·  " + reading.credit,style=fonts.titleMedium)
         val count = if (recordedDays == 1) "1 recorded day" else "$recordedDays recorded days"
         Text(yearLabel(years), style = fonts.headlineLarge, color = colors.primary)
         Text("of screen time over the next 60 years if you kept this pace.", style = fonts.bodyLarge)

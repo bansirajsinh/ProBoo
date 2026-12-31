@@ -6,7 +6,7 @@ import java.time.ZonedDateTime
 
 /** The same line appears in today's dashboard and its optional notification. */
 internal object MotivationPlan {
-    private val lines = listOf(
+    internal val lines = listOf(
         "Before you unlock your phone, name the one thing you came to do.",
         "A limit is a promise to your future self. Keep the next one.",
         "Put your phone out of reach and finish one small task.",
@@ -34,7 +34,7 @@ internal object MotivationPlan {
         "End the session when the work is done. The remaining time is yours."
     )
 
-    fun quote(day: LocalDate) = lines[Math.floorMod(day.toEpochDay(), lines.size.toLong()).toInt()]
+    fun quote(day: LocalDate) = ReadingShelf.at(day.atTime(8,0).atZone(java.time.ZoneId.systemDefault())).display
 
     /** Years of full 24-hour days, assuming an unchanging daily average for 60 years. */
     fun years(totalMs: Long, days: Int): Double? {

@@ -1,5 +1,7 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterText as TextButton
+import com.proboo.app.ui.WaterIcon as IconButton
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.border
@@ -42,10 +44,12 @@ private val tabs = listOf(
     Tab("limits","App limits",Icons.Rounded.Timelapse),
     Tab("focus","Focus",Icons.Rounded.CenterFocusStrong),
     Tab("tasks","Tasks",Icons.Rounded.CheckCircleOutline),
+    Tab("notes","Notes",Icons.Rounded.EditNote),
     Tab("analytics","Analytics",Icons.Rounded.BarChart)
 )
 private val tabRoutes = tabs.map { it.id }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Unit) {
     val active by LimitService.connected.collectAsStateWithLifecycle()
@@ -66,6 +70,8 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
     val current by nav.currentBackStackEntryAsState()
     val route = current?.destination?.route ?: "home"
     val tab = tabs.find { it.id == route }
+    var noteRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    var taskDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var add by rememberSaveable { mutableStateOf(false) }
     var alarm by rememberSaveable { mutableStateOf(false) }
     var wallet by rememberSaveable { mutableStateOf(false) }
@@ -73,7 +79,14 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
     var taskTitle by rememberSaveable { mutableStateOf("") }
     val today by vm.today.collectAsStateWithLifecycle()
     val open: (String) -> Unit = { target ->
-        val screen = when (target) {
+        val widgetDate = com.proboo.app.widgets.widgetDay(target)
+        val screen = if (validNoteRoute(target)) {
+            noteRequest=target
+            "notes"
+        } else if (widgetDate != null) {
+            taskDate = widgetDate.toEpochDay()
+            "tasks"
+        } else when (target) {
             "add" -> { add = true; "tasks" }
             "wallet" -> { wallet = true; "focus" }
             else -> target
@@ -95,7 +108,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
         }
     }
     LaunchedEffect(destination) {
-        if (destination in tabRoutes + listOf("wallet","habits","calendar","access","library","task-library")) open(destination!!)
+        if (validNoteRoute(destination) || com.proboo.app.widgets.widgetDay(destination) != null || destination in tabRoutes + listOf("readings","widgets","add","wallet","habits","calendar","access","library","task-library")) open(destination!!)
         consumed()
     }
     val large = LocalDensity.current.fontScale > 1.24f
@@ -110,7 +123,8 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
         snackbarHost={ ProSnackbarHost(feedback) },
         topBar={
             Row(Modifier.fillMaxWidth().statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(start=if(tab==null) 4.dp else 20.dp,end=12.dp,top=6.dp,bottom=6.dp),
+                .padding(start=if(tab==null) 8.dp else 20.dp,end=14.dp,top=10.dp,bottom=6.dp),
+                horizontalArrangement=Arrangement.spacedBy(5.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 if(tab==null) IconButton(onClick={ nav.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Go back")
@@ -120,6 +134,9 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                         style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     Text(when(route) {
                         "home" -> "Hello" + profile.name.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
+                        "readings" -> "Reading library"
+                        "notes" -> "Notes"
+                        "widgets" -> "Home screen widgets"
                         "settings" -> "Your space"
                         "profile" -> "Profile"
                         "calendar" -> "Daily planner"
@@ -134,10 +151,10 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                     if(route=="home") IconButton(onClick={open("calendar")}) { Icon(Icons.Rounded.CalendarMonth,"Daily planner") }
                     IconButton(onClick={alarm=true}) { Icon(Icons.Rounded.Alarm,"Quick alarm") }
                     IconButton(onClick={open("settings")}) { Icon(Icons.Rounded.Settings,"Settings") }
-                    if(!large && (route!="home" || width>=390.dp)) {
+                    if(!large && width >= (if(route=="home") 410.dp else 360.dp)) {
                         Box(Modifier.size(48.dp).clip(CircleShape).clickable { open("profile") }
                             .semantics { contentDescription="Profile" }, contentAlignment=Alignment.Center) {
-                            Box(Modifier.size(38.dp).background(colors.primaryContainer,CircleShape),
+                            Box(Modifier.size(38.dp).lens(),
                                 contentAlignment=Alignment.Center) {
                                 Text(profile.name.firstOrNull()?.uppercase() ?: "P",color=colors.onPrimaryContainer,style=fonts.titleMedium)
                             }
@@ -147,7 +164,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
             }
         },
         bottomBar={
-            Column(Modifier.fillMaxWidth().navigationBarsPadding()
+            if (!WindowInsets.isImeVisible) Column(Modifier.fillMaxWidth().navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 if(tab!=null) FloatingTabs(tab,open)
@@ -166,13 +183,16 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                 }
                 composable("tasks") { TasksScreen(vm.tasks,add,{add=false},{id,title ->
                     taskId=id; taskTitle=title; open("focus")
-                }, { open("access") }, { open("task-library") }) }
+                }, { open("access") }, { open("task-library") },taskDate,vm.database.notes(),open) { taskDate=null } }
                 composable("focus") {
                     FocusScreen(vm.focus,vm.limits,active,{open("access")},taskId?.let { it to taskTitle }, wallet) {
                         taskId=null; wallet=false
                     }
                 }
                 composable("analytics") { Analytics(vm,profile,active,open) }
+                composable("readings") { ReadingsScreen(vm) }
+                composable("notes") { Notes(vm,noteRequest,{noteRequest=null},open) }
+                composable("widgets") { WidgetGallery() }
                 composable("settings") { SettingsPanel(vm,profile,open) }
                 composable("access") { PermissionCentre(vm,active) }
                 composable("privacy") { Privacy(vm) }
@@ -181,7 +201,7 @@ fun Shell(vm: MainModel, profile: Profile, destination:String?, consumed:()->Uni
                 composable("task-library") { RoutineLibrary(vm, true, open) }
                 composable("calendar") { Planner(vm,open) }
                 composable("profile") {
-                    androidx.compose.foundation.lazy.LazyColumn(contentPadding=gutter) {
+                    androidx.compose.foundation.lazy.LazyColumn(contentPadding=gutter, verticalArrangement=sectionSpacing) {
                         item { ProfileEditor(profile,vm) }
                         item { Achievements(vm) }
                         item { TextButton({open("settings")}) { Text("Settings and goals") } }
@@ -204,7 +224,7 @@ private fun FloatingTabs(active: Tab, open:(String)->Unit) {
     val line=Color(0x9693A4ED)
     val selected=listOf(Color(0x9265A5C2),Color(0x64425C9C))
     val short=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 490.dp }
-    BoxWithConstraints(Modifier.padding(horizontal=14.dp,vertical=7.dp)
+    BoxWithConstraints(Modifier.padding(horizontal=12.dp,vertical=10.dp)
         .widthIn(max=520.dp).fillMaxWidth()
         .shadow(12.dp,CircleShape,clip=false,ambientColor=Color(0x441D5446),spotColor=Color(0x55041720))
         .clip(CircleShape).background(Brush.linearGradient(glass)).waterReflection()
@@ -216,9 +236,9 @@ private fun FloatingTabs(active: Tab, open:(String)->Unit) {
                 drawLine(streak,Offset(0f,1.dp.toPx()),Offset(size.width*.72f,1.dp.toPx()),1.dp.toPx())
             }
         }.border(1.dp,rim,CircleShape).padding(6.dp)) {
-        val compact=short || maxWidth/5 < (61f*scale).dp
         val cell=maxWidth/tabs.size
-        val height=if(compact)50.dp else 62.dp
+        val compact=short || cell < (55f*scale).dp
+        val height=if(compact)52.dp else 64.dp
         val x by animateDpAsState(cell*tabs.indexOf(active),spring(dampingRatio=.86f,stiffness=420f))
         Box(Modifier.offset {IntOffset(x.roundToPx(),0)}.width(cell).height(height)
             .clip(CircleShape).background(Brush.verticalGradient(selected))
@@ -232,9 +252,14 @@ private fun FloatingTabs(active: Tab, open:(String)->Unit) {
                     .selectable(current,role=Role.Tab,onClick={
                         if(!current) {haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);open(item.id)}
                     }),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                    Icon(item.icon,if(compact)item.title else null,Modifier.size(24.dp)
+                    val shortLabel = item.id=="limits" && cell < (72f*scale).dp
+                    Icon(item.icon,if(compact || shortLabel)item.title else null,Modifier.size(23.dp)
                         .graphicsLayer {scaleX=zoom;scaleY=zoom},tint=ink)
-                    if(!compact) Text(item.title,style=fonts.labelSmall,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(!compact) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(if(shortLabel) "Limits" else item.title,style=fonts.labelSmall.copy(fontSize=11.sp),
+                            color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

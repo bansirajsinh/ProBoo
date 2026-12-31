@@ -1,5 +1,8 @@
 package com.proboo.app.ui
 
+import com.proboo.app.ui.WaterButton as Button
+import com.proboo.app.ui.WaterOutline as OutlinedButton
+import com.proboo.app.ui.WaterText as TextButton
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -55,7 +58,7 @@ fun Home(vm: MainModel, profile:Profile, active:Boolean, open:(String)->Unit) {
         refreshing=true
         scope.launch { vm.runAction { vm.history.refresh() }.join(); refreshing=false }
     }) {
-        LazyColumn(Modifier.fillMaxSize(),contentPadding=gutter,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize(),contentPadding=gutter,verticalArrangement=sectionSpacing) {
             item("routine-library") {
                 Row(Modifier.fillMaxWidth().glass()
                     .clickable(role = Role.Button) { open("library") }

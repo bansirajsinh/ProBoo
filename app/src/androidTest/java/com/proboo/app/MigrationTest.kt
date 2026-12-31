@@ -8,6 +8,23 @@ import org.junit.Rule
 import org.junit.Test
 
 class MigrationTest {
+    @Test fun existingHabitsSurviveAddingNotes() {
+        helper.createDatabase("notes-upgrade",6).apply {
+            execSQL("INSERT INTO habits(id,name,period,description) VALUES(2,'Study','Morning','Chapter 4')")
+            execSQL("INSERT INTO checkins(habit,day) VALUES(2,'2026-12-31')")
+            close()
+        }
+        helper.runMigrationsAndValidate("notes-upgrade",7,true).apply {
+            query("SELECT name,day FROM habits JOIN checkins ON habits.id=checkins.habit").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Study",it.getString(0))
+                assertEquals("2026-12-31",it.getString(1))
+            }
+            query("SELECT COUNT(*) FROM notes").use { assertTrue(it.moveToFirst()); assertEquals(0,it.getInt(0)) }
+            close()
+        }
+    }
+
     @Test fun versionFiveAllowedHoursAndExhaustedCountsSurviveFreeHoursUpgrade() {
         helper.createDatabase("free-hours-upgrade",5).apply {
             execSQL("INSERT INTO app_limits VALUES('video','Entertainment',1,'COMBINED',5,5,25,0,30,0,127,1,540,1020,1,0,0,1)")

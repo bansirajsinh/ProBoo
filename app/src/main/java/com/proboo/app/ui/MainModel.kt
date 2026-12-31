@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private val Context.settings by preferencesDataStore("preferences")
+internal val Context.settings by preferencesDataStore("preferences")
 data class Profile(val name: String = "", val goal: Int = 240, val focus: Int = 60,
                    val ready: Boolean = false,
                    val role:String="",val place:String="",val mission:String="")

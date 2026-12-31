@@ -1,7 +1,30 @@
 <resources>
-    <string name="widget_title">ProBoo shortcuts</string>
-    <string name="widget_focus">Focus</string>
-    <string name="widget_planner">Planner</string>
     <string name="widget_task">Tasks</string>
+    <string name="widget_title">ProBoo shortcuts</string>
+    <string name="widget_planner">Planner</string>
     <string name="tile_label">ProBoo Focus</string>
+    <string name="widget_task_description">Complete tasks from Home</string>
+    <string name="widget_habit">Habits</string>
+    <string name="widget_habit_description">Check off daily habits</string>
+    <string name="widget_screen">Screen time</string>
+    <string name="widget_screen_description">See daily use and goal</string>
+    <string name="widget_focus">Focus timer</string>
+    <string name="widget_focus_description">Start and pause a focus session</string>
+    <string name="widget_month">Task calendar</string>
+    <string name="widget_month_description">See tasks and notes by date</string>
+    <string name="widget_agenda">Agenda</string>
+    <string name="widget_agenda_description">Tasks and scheduled habits in order</string>
+    <string name="widget_quote">Motivation</string>
+    <string name="widget_quote_description">Read today’s motivation</string>
+    <string name="widget_update">Refresh</string>
+    <string name="widget_loading">ProBoo</string>
+    <string name="short_focus">Focus</string>
+    <string name="widget_note">Notes</string>
+    <string name="widget_note_description">Open a note or write one for today</string>
+    <style name="WidgetInk">
+        <item name="android:shadowColor">#E6000000</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">4</item>
+    </style>
 </resources>
