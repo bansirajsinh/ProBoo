@@ -55,7 +55,11 @@ namespace ProBoo {
             UpdateClock("");
             var reminder=Docked(bar,Gap(Btn("New reminder",()=>Host.NewReminder(),Alarm),0,0,9),Dock.Right);
             reminder.Padding=Pad(11,7);reminder.ToolTip="Set a one-time or daily reminder   ·   Ctrl+R";
-            Drag(this,Put(bar,new Border{Background=Paint(Clear),Child=Row(Ico(DateIcon,15,Soft),Gap(date,9))}));
+            var learn=Docked(bar,Gap(Btn("Learn",Host.OpenLearning,"\uE82D",false,"Python and machine learning   ·   Ctrl+5"),0,0,9),Dock.Right);
+            learn.Padding=Pad(11,7);
+            var calendar=new DockPanel();
+            Docked(calendar,Gap(Ico(DateIcon,15,Soft),0,0,9),Dock.Left);Put(calendar,date);
+            Drag(this,Put(bar,new Border{Background=Paint(Clear),Child=calendar}));
             Docked(main,Gap(head,30,12,30,23),Dock.Top);
             var tools=Docked(main,Gap(new DockPanel(),30,0,30,23),Dock.Top);
             var search=Docked(tools,new Grid{Width=223,Height=43},Dock.Right);
@@ -92,6 +96,7 @@ namespace ProBoo {
                 if(args.Key==Key.F) {query.Focus();query.SelectAll();}
                 else if(args.Key==Key.N) New();
                 else if(args.Key==Key.D4)Host.OpenStudio();
+                else if(args.Key==Key.D5)Host.OpenLearning();
                 else if(args.Key==Key.R)Host.NewReminder();
                 else if(args.Key==Key.L) ShowLibrary();
                 else if(args.Key==Key.D1 || args.Key==Key.D2 || args.Key==Key.D3) Switch((Kind)((int)args.Key-(int)Key.D1));

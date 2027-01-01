@@ -18,3 +18,5 @@ ProBoo-v*.apk.sha256
 !/README.md
 !/windows/README.md
 /ProBoo-Logo/
+*.proboo
+/windows/__pycache__/

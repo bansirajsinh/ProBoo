@@ -92,6 +92,8 @@ namespace ProBoo {
         public List<Entry> Entries = new List<Entry>();
         public List<Pin> Pins = new List<Pin>();
         public List<StudyRecord> Records=new List<StudyRecord>();
+        public List<string> LessonsDone=new List<string>(),SavedLessons=new List<string>();
+        public string LastPython="",LastML="",LastTrack="";
         public FocusBlock Focus;
         public string FocusDay="";
         public int FocusMinutes;
@@ -119,7 +121,8 @@ namespace ProBoo {
             Focus=null;
         }
         public Collection Copy() {
-            return new Collection { Records=Records.Select(r=>r.Copy()).ToList(),
+            return new Collection { LessonsDone=LessonsDone.ToList(),SavedLessons=SavedLessons.ToList(),
+                LastPython=LastPython,LastML=LastML,LastTrack=LastTrack,Records=Records.Select(r=>r.Copy()).ToList(),
                 Focus=Focus==null?null:Focus.Copy(),FocusDay=FocusDay,FocusMinutes=FocusMinutes,DailyAlerts=DailyAlerts, LastReading=LastReading, Entries = Entries.Select(e=>e.Copy()).ToList(), Pins = Pins.Select(p=>p.Copy()).ToList() };
         }
         public Entry Get(string id) { return Entries.FirstOrDefault(e=>e.Id == id); }

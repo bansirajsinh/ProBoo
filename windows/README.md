@@ -1,10 +1,35 @@
 # ProBoo for Windows 11
 
-[Download the portable Windows app](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.2.0/ProBoo-Windows-v6.2.0.exe) · [Release and checksums](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.2.0)
+[Download the portable Windows app](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.3.0/ProBoo-Windows-v6.3.0.exe) · [Release and checksums](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.3.0)
 
 Save the EXE in a permanent folder and open it. The ZIP contains the same program, its SHA-256 checksum and this guide. Extract it before running. ProBoo runs as your Windows user without an installer or an account. This build is unsigned, so Windows may show an unknown publisher warning.
 
 **Updating from a previous Windows build** — Exit ProBoo from the tray before replacing the EXE. Keep the installed filename and path for existing shortcuts. If moving the file, disable start at sign-in before moving it and re-enable it from the new location. Your existing Windows workspace opens automatically. Make a backup before updating. Avoid reopening an older build once you save new data.
+
+## Learn Python and machine learning
+
+Open **Learn**, press **Ctrl + 5** or use **Learn Python & ML** in the tray. Switch tracks, expand a chapter, or search by title, chapter and number. Star a lesson for later. The star next to the progress bar filters saved lessons. Use **Alt + Left** and **Alt + Right** to move between lessons. Each track remembers your last selection. Completing a lesson is independent of checking off a practice task.
+
+The portable app includes 18 Python labs and 51 machine learning lessons across 11 chapters. Use **Show answer** to check your understanding, **Save study card** for spaced review in Projects & study, or **Create practice task** to schedule the exercise. Examples show recorded output. Copy them into your own Python environment to experiment. ProBoo never evaluates code in a book or starts a Python interpreter.
+
+[Download the 55-page ML workbook](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.3.0/ProBoo-ML-Workbook.pdf). The **Reading list** opens the [ISLP Python book and labs](https://www.statlearning.com/), [Stanford CS229 notes](https://cs229.stanford.edu/main_notes.pdf), [Google ML Crash Course](https://developers.google.com/machine-learning/crash-course), [Inria scikit-learn MOOC](https://inria.github.io/scikit-learn-mooc/), [Dive into Deep Learning](https://d2l.ai/) and more. These external titles remain on their publishers’ sites. Lessons work offline.
+
+![Machine learning lesson on gradient descent](Learning.png)
+
+### Optional local Python book
+
+If you own the 365-page CodeWithNishchal Python edition with the 371-entry index, build your personal pack from the repository root. Replace the input path with your own copy.
+
+```powershell
+python -m pip install pypdfium2==5.16.1 Pillow
+python windows/ImportPython.py "C:\path\to\python-notes.pdf" "$env:LOCALAPPDATA\ProBoo\python.proboo"
+```
+
+Reopen Learn. The sidebar now shows the full personal index. Select **Page** beside a lesson for original layouts, code indentation and tables. The extracted text can contain line wrapping and numbering discrepancies. Check the source page if in doubt. Examples may deliberately illustrate syntax errors. Use **Chapter lab** for a tested exercise. The book, page images and automatically extracted review prompts stay on the device. Saved cards and tasks are part of your local workspace. Keep personal packs and workspace backups private.
+
+### Verify or regenerate study materials
+
+The Windows build reads the reviewed static resources. For a separate exercise check, run `python windows/CheckExamples.py` with Python 3.10, numpy 2.2.6, pandas 2.3.3 and scikit-learn 1.7.2. This executes the repository’s built-in examples, so review changes before running. Use `--update` only after checking a deliberate change. To rebuild the original workbook on Windows, install ReportLab and run `python windows/Workbook.py`. Set `PROBOO_TEST_COURSE` to a private pack path for optional integration coverage when running `Build.ps1 -Test`.
 
 ## Custom reminders
 
@@ -56,6 +81,7 @@ Closing the main window leaves active widgets, timers and reminders in the tray.
 | --- | --- |
 | Ctrl + 1, 2 or 3 | Open Notes, Tasks or Habits |
 | Ctrl + 4 | Open Projects & study |
+| Ctrl + 5 | Open Learn |
 | Ctrl + R | Set a reminder |
 | Ctrl + L | Browse the routine library |
 | Ctrl + N | Create an item in this section |

@@ -16,8 +16,8 @@ using Forms=System.Windows.Forms;
 [assembly:AssemblyDescription("Notes, tasks and habits for Windows")]
 [assembly:AssemblyProduct("ProBoo")]
 [assembly:AssemblyCompany("Bansirajsinh")]
-[assembly:AssemblyVersion("6.2.0.0")]
-[assembly:AssemblyFileVersion("6.2.0.0")]
+[assembly:AssemblyVersion("6.3.0.0")]
+[assembly:AssemblyFileVersion("6.3.0.0")]
 namespace ProBoo {
     static class Program {
         public static Application BuildApp() {
@@ -55,6 +55,7 @@ namespace ProBoo {
         public readonly BitmapImage Logo;
         public Workspace Main;
         internal Studio Desk;
+        internal Learning Reader;
         readonly DispatcherTimer focusClock=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
         public Editor CurrentEditor { get; private set; }
         public readonly Dictionary<string, Sticky> Windows=new Dictionary<string, Sticky>();
@@ -116,6 +117,20 @@ namespace ProBoo {
                     "RemindersRunning="+timer.IsEnabled
                 });
             } catch(IOException){} catch(UnauthorizedAccessException){}
+        }
+        internal void OpenLearning() {
+            if(FocusModal())return;
+            if(Reader==null) {
+                Reader=new Learning(this);
+                Reader.Closed+=delegate {Reader=null;};
+                if(Testing) {
+                    Reader.WindowStartupLocation=WindowStartupLocation.Manual;
+                    Reader.Left=-15000;Reader.Top=-15000;Reader.ShowActivated=false;Reader.ShowInTaskbar=false;
+                }
+                Reader.Show();
+            }
+            if(Reader.WindowState==WindowState.Minimized)Reader.WindowState=WindowState.Normal;
+            if(!Testing)Reader.Activate();
         }
         internal void OpenStudio() {
             if(FocusModal())return;
@@ -243,7 +258,7 @@ namespace ProBoo {
             if(CurrentEditor!=null && CurrentEditor.IsNote) {
                 CurrentEditor.Close();if(CurrentEditor!=null)return;
             }
-            if(Desk==null && Db.Data.Focus==null && !Db.Data.DailyAlerts && Db.Data.Pins.Count==0 && !Db.Data.Entries.Any(e=>!e.Deleted && e.Remind && (e.Daily || e.Kind==Kind.Habits || !e.IsDone))) {Exit();return;}
+            if(Reader==null && Desk==null && Db.Data.Focus==null && !Db.Data.DailyAlerts && Db.Data.Pins.Count==0 && !Db.Data.Entries.Any(e=>!e.Deleted && e.Remind && (e.Daily || e.Kind==Kind.Habits || !e.IsDone))) {Exit();return;}
             Main.Hide();
         }
         internal void NewReminder(string title="",string details="") {

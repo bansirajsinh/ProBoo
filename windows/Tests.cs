@@ -554,6 +554,70 @@ namespace ProBoo {
             }
             Console.WriteLine("Editor lifetimes, project board, study cards, timers and experiment comparisons passed.");
         }
+        static void Education() {
+            string path=Path.Combine(folder,"learn");
+            var db=new Store(path);
+            var embedded=new Courses(null);
+            Verify(embedded.Python.Count==18 && embedded.ML.Count==51,"standard course counts");
+            foreach(var e in embedded.ML.Concat(embedded.Python))
+                Verify(e.Body.Length>100 && e.Code.Length>0 && e.Answer.Length>0 && e.Output.Length>0 &&
+                    e.Question.Contains("?") && e.Tip.Length>0 && e.Exercise.Length>0,"complete lesson "+e.Title);
+            Directory.CreateDirectory(path);
+            var corrupt=Path.Combine(path,"bad.proboo");File.WriteAllText(corrupt,"broken");
+            Verify(new Courses(corrupt).Warning!=null,"damaged pack fallback");
+            using(var host=new Controller(db,true)){
+                var main=host.Main;Display(main);host.Refresh();
+                main.Width=950;main.Height=590;Capture(main,"LearningEntry");
+                Click(main,"Learn");var reader=host.Reader;
+                Verify(reader!=null && (reader.Current.Id.StartsWith("py-") || reader.Current.Id=="lab-1.1"),"Python landing");
+                if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROBOO_TEST_COURSE"))) {
+                    Verify(reader.Book.Python.Count==371,"all private lessons available");
+                    foreach(var topic in reader.Book.Python)Verify(topic.Source.HasElements && topic.First<=topic.Last
+                        && topic.Answer.Length>0 && topic.Question.Length<=240 && topic.Lab!=null,"private mapping "+topic.Number);
+                    Click(reader,"Page 11");Verify(Has(reader,"Python   /   Original page 11 of 365"),"page viewer");
+                    Click(reader,"Next page");Click(reader,"Previous page");Click(reader,"Back to lesson");
+                    var find=Field(reader,"Find a topic or number");
+                    find.Text="3.5 Variables";Click(reader,"Variables");
+                    Verify(reader.Current.Number=="3.5" && Children<System.Windows.Controls.Image>(reader).Count()>1,"inline figures");
+                    Capture(reader,"PrivateCheck");
+                    find.Text="9.2.8";Click(reader,"Tuple operations");
+                    Verify(Has(reader,"Operation   ·   Code   ·   Meaning"),"table columns preserved");
+                    find.Text="18.4.9";Click(reader,"Async vs Threading vs Multiprocessing");
+                    Verify(reader.Current.Last==365 && !ButtonWith(reader,"Next lesson").IsEnabled,"final Python lesson");
+                    Click(reader,"Chapter lab");Verify(Has(reader,"Coordinate asynchronous work"),"supplementary practice");
+                }
+                Click(reader,"Machine learning");
+                Verify(Has(reader,embedded.ML[0].Title) && !ButtonWith(reader,"Previous").IsEnabled,"ML landing");
+                Click(reader,"Next lesson");Click(reader,"Previous");
+                var query=Field(reader,"Find a topic or number");query.Text="gradients and opt";
+                Click(reader,"Gradients and optimization");Click(reader,"Clear search");
+                Capture(reader,"Learning");
+                Click(reader,"Bookmark");Click(reader,"Saved lessons");
+                Verify(db.Data.SavedLessons.Single()==reader.Current.Id,"save lesson");
+                Click(reader,"Saved lessons");Click(reader,"Mark complete");
+                Click(reader,"Show answer");Verify(Has(reader,reader.Current.Answer),"answer revealed");
+                Click(reader,"Hide answer");Click(reader,"Save study card");
+                Verify(db.Data.Records.Single().Details==reader.Current.Answer,"lesson to study card");
+                Click(reader,"Create practice task");
+                Verify(Field(host.CurrentEditor,"Task title").Text.Contains(reader.Current.Title),"task template");
+                Click(host.CurrentEditor,"Save");
+                Verify(db.Data.Entries.Single().Body==reader.Current.Exercise,"save exercise");
+                Click(reader,"Reading list");ButtonWith(reader,"Dive into Deep Learning · PyTorch");Click(reader,"Back to lesson");
+                string id=reader.Current.Id;
+                Click(reader,"Close");Click(main,"Learn");reader=host.Reader;
+                Verify(reader.Current.Id==id && !ButtonWith(reader,"Save study card").IsEnabled,"resume without duplicate");
+                var saved=new Store(path).Data;
+                Verify(saved.LessonsDone.Single()==id && saved.SavedLessons.Single()==id && saved.LastML==id,"persist course state");
+                Click(reader,"Remove bookmark");Click(reader,"Completed");
+                Verify(!db.Data.LessonsDone.Any() && !db.Data.SavedLessons.Any(),"undo lesson state");
+                reader.Width=900;reader.Height=550;
+                query=Field(reader,"Find a topic or number");query.Text="capstone II";
+                Click(reader,"Capstone II · Ship a classifier");Capture(reader,"SmallLearning");
+                Verify(!ButtonWith(reader,"Next lesson").IsEnabled,"final ML lesson");
+                Click(reader,"Close");host.PrepareExit();main.Close();
+            }
+            Console.WriteLine("Course, study cards, navigation and task integration passed.");
+        }
         static void DailyReminders() {
             var today=DateTime.Today;
             var path=Path.Combine(folder,"notifications");
@@ -607,7 +671,7 @@ namespace ProBoo {
                 Verify(typeof(Store).Assembly!=typeof(Tests).Assembly,"test the compiled Windows executable");
                 Domain();ContentChecks();
                 var app=Program.BuildApp();
-                Windows();LibraryControls();Surfaces();Coding();DailyReminders();app.Shutdown();
+                Education();Windows();LibraryControls();Surfaces();Coding();DailyReminders();app.Shutdown();
                 Console.WriteLine("PASS "+checks+" assertions");return 0;
             } catch(Exception e){Console.WriteLine(e);Environment.Exit(1);return 1;}
         }

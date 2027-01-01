@@ -44,7 +44,7 @@ if ($Stage -eq 'check') {
     if ($release) {"Existing release for $tag draft=$($release.draft)"} else {"No existing $tag release"}
     return
 }
-$assets=@("$name.exe","$name.exe.sha256","$name.zip")
+$assets=@("$name.exe","$name.exe.sha256","$name.zip","ProBoo-ML-Workbook.pdf")
 if ($Stage -eq 'verify') {
     if (!$release -or $release.draft -or $release.prerelease) {throw 'Published Windows release not found'}
     if ((Invoke-ProjectGitHub "/commits/$tag").sha -ne (git rev-parse HEAD)) {throw 'Unexpected Windows tag target'}
@@ -73,7 +73,7 @@ foreach ($file in $assets) {
     $path="$dist/$file"
     $asset=$release.assets | Where-Object name -eq $file
     if (!$asset -and $Stage -eq 'draft') {
-        $mime=switch ([IO.Path]::GetExtension($file)) {'.zip' {'application/zip'} '.sha256' {'text/plain'} default {'application/octet-stream'}}
+        $mime=switch ([IO.Path]::GetExtension($file)) {'.pdf' {'application/pdf'} '.zip' {'application/zip'} '.sha256' {'text/plain'} default {'application/octet-stream'}}
         $asset=Invoke-RestMethod -Method Post -Headers $auth -Uri "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$file" -InFile $path -ContentType $mime -MaximumRedirection 0
     }
     if (!$asset -or $asset.state -ne 'uploaded' -or $asset.size -ne (Get-Item $path).Length -or

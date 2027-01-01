@@ -323,7 +323,7 @@ namespace ProBoo {
             },Widgets),0,13)).IsEnabled=Host.Windows.Count>0;
             Put(p,Gap(Txt("Saved locally in %LOCALAPPDATA%\\ProBoo",13,Soft),0,23));
             Put(p,Gap(Para("Ctrl+N creates an item. Ctrl+F searches. Ctrl+1, 2 or 3 switches sections.",13),0,7));
-            Put(p,Gap(Row(Txt("ProBoo for Windows  ·  6.2.0",12,Dim),Gap(Btn("Exit ProBoo",()=>{Close();Host.Exit();}),34)),0,24));
+            Put(p,Gap(Row(Txt("ProBoo for Windows  ·  6.3.0",12,Dim),Gap(Btn("Exit ProBoo",()=>{Close();Host.Exit();}),34)),0,24));
         }
     }
 }

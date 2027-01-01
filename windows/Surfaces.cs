@@ -159,6 +159,7 @@ namespace ProBoo {
                 Link("New "+Noun(mode),Glyph(mode),()=>Host.EditItem(mode,null,false));
             }
             Link("New reminder",Alarm,()=>Host.NewReminder());
+            Link("Learn Python & ML","\uE82D",Host.OpenLearning);
             Link("Projects & study","\uE943",Host.OpenStudio);
             Link("Bring widgets forward",Widgets,()=>{foreach(var w in Host.Windows.Values)w.Reveal();}).IsEnabled=host.Windows.Count>0;
             Link("Settings",Gear,()=>{Host.Open(null);if(Host.CurrentEditor==null)Host.Main.ShowSettings();});
