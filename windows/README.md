@@ -1,10 +1,26 @@
 # ProBoo for Windows 11
 
-[Download the portable Windows app](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.1.0/ProBoo-Windows-v6.1.0.exe) · [Release and checksums](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.1.0)
+[Download the portable Windows app](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.2.0/ProBoo-Windows-v6.2.0.exe) · [Release and checksums](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.2.0)
 
 Save the EXE in a permanent folder and open it. The ZIP contains the same program, its SHA-256 checksum and this guide. Extract it before running. ProBoo runs as your Windows user without an installer or an account. This build is unsigned, so Windows may show an unknown publisher warning.
 
-**Updating from Windows v6.0** — If you enabled start at sign-in, turn it off in the old version first. Choose **Exit ProBoo** in the tray and open the new EXE. Your existing Windows workspace opens automatically. Re-enable sign-in in the new version if you wish.
+**Updating from a previous Windows build** — Exit ProBoo from the tray before replacing the EXE. Keep the installed filename and path for existing shortcuts. If moving the file, disable start at sign-in before moving it and re-enable it from the new location. Your existing Windows workspace opens automatically. Make a backup before updating. Avoid reopening an older build once you save new data.
+
+## Custom reminders
+
+Select **New reminder**, press **Ctrl + R**, use the tray menu or choose the bell in an open note. A note creates a separate reminder with a copy of its title and text. Enter a local time, select AM or PM and choose Once or Daily. Standalone reminders alert only at that time and are managed in Tasks. A new daily reminder whose time has passed starts tomorrow. Switch off **Remind me** to silence it.
+
+A regular task can also repeat daily. With reminders enabled, it alerts five minutes before and at the due time. Marking a daily item done completes that day only. It returns to Open the next day. On the glass reminder, choose **Mark done** or **Edit**. Pausing notifications or changing a time clears stale alerts.
+
+## Projects & study
+
+Select **Projects & study** or press **Ctrl + 4**. This window can stay beside your editor. Your source code, datasets and other applications are never scanned.
+
+- **Project board** — Create a task with a project name and search for that name to filter the board. Drag tasks between To do, In progress and Done or use the arrows. Changes also appear in Tasks and its widgets.
+- **Focus** — Choose 25, 50 or 90 minutes and start independent study or use Focus on a task. Pause or resume at any time. The countdown uses elapsed time and survives closing the window. Sleep counts toward elapsed time. Finished focus blocks contribute to the daily total. On completion, start a five-minute break or mark the linked task done.
+- **Study cards** — Write questions and answers or add 12 optional starter cards. Recall the answer, then reveal it. Again schedules a retry in ten minutes, Hard in six hours and Got it in 1, 3, 7, 14, 30 or 60 days. This is a fixed practice schedule. Editing the answer or question resets the interval.
+- **ML experiments** — Record a model, dataset and validation split, metric, score, scoring direction and notes. Include parameters and the code revision for reproducibility. Copy a run to reuse its setup. Only runs with the same dataset/split label, metric and direction compete for the best score. This is a manual local log.
+- **Glass controls** — Confirm deletion within ProBoo. Undo a move to Trash for notes, tasks or habits to restore the item and its previous sticky. Recover other deleted entries from their section’s Trash. Permanent deletion has a separate warning. Motion follows Windows animation and high contrast preferences.
 
 ## Routine library
 
@@ -34,11 +50,13 @@ The reading changes at 8 AM and 8 PM local time. The 111 readings consist of 28 
 
 **Habits** can repeat on any combination of weekdays from a start date. Set an optional reminder for the selected time. Use the seven days in the main list to review or correct recent check-ins. Streaks count scheduled days.
 
-When widgets, daily motivation notifications or active reminders are enabled, closing the main window leaves ProBoo running in the system tray. Use the tray icon to reopen it or **Exit ProBoo** to stop it. Reminders need a running app and an awake PC. Windows notification settings can delay or suppress them. The app checks every 12 seconds, spaces out simultaneous reminders and drops alerts that are 15 minutes late.
+Closing the main window leaves active widgets, timers and reminders in the tray. Choose **Exit ProBoo** to stop them. Sign-in launches with the workspace hidden. Widgets stay behind normal apps unless you explicitly pin one above them. Reminders are ProBoo panels, so they require the app running in an awake, signed-in desktop session. They do not enter Windows notification history. The app checks at minute boundaries and every 12 seconds, queues simultaneous reminders and drops alerts that are 15 minutes late.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl + 1, 2 or 3 | Open Notes, Tasks or Habits |
+| Ctrl + 4 | Open Projects & study |
+| Ctrl + R | Set a reminder |
 | Ctrl + L | Browse the routine library |
 | Ctrl + N | Create an item in this section |
 | Ctrl + F | Search titles and text |
@@ -47,6 +65,15 @@ When widgets, daily motivation notifications or active reminders are enabled, cl
 ## Local data
 
 The Windows workspace is independent of Android. There is no phone sync, usage tracking or app limiting. Items, check-ins and widget positions stay in `%LOCALAPPDATA%\ProBoo`. Close ProBoo from the tray before copying this folder for a backup. The XML files are readable by your Windows account. The previous saved version remains in `workspace.xml.bak` for recovery and can contain recently removed items.
+
+The local file `startup-status.txt` contains only the most recent tray launch time, app version, widget counts, workspace visibility and reminder status. It contains no item contents.
+
+## Design references
+
+- [GitHub Projects boards](https://docs.github.com/en/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/customizing-the-board-layout) and [Windows Focus](https://support.microsoft.com/en-us/windows/experience/focus-stay-on-task-without-distractions-in-windows) informed task movement and focus blocks.
+- [AERO on spacing and retrieval](https://www.edresearch.edu.au/guides-resources/practice-guides/spacing-and-retrieval-practice-guide-full-publication) and [Anki’s study guide](https://docs.ankiweb.net/manual/studying) informed the reveal and review flow.
+- [MLflow experiment tracking](https://mlflow.org/docs/latest/ml/tracking/) informed dataset-specific metric comparisons. The practice prompts draw on [scikit-learn pitfalls](https://scikit-learn.org/stable/common_pitfalls.html), [time-series validation](https://scikit-learn.org/stable/modules/cross_validation.html), [Python’s FAQ](https://docs.python.org/3/faq/programming.html) and [PostgreSQL aggregation](https://www.postgresql.org/docs/current/tutorial-agg.html).
+- [Microsoft window styles](https://learn.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles) and [modeless windows](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/how-to-open-window-dialog-box) informed desktop widget and note editor behavior.
 
 ## Build from the repository
 

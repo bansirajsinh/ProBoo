@@ -71,6 +71,7 @@ namespace ProBoo {
             }
             if(tip!=null) b.ToolTip=tip;
             AutomationProperties.SetName(b,label);
+            Motion.Press(b);
             b.Click+=delegate { click(); };return b;
         }
         protected static Button IconButton(string glyph,string tip,Action click,string color=Soft,double size=34,double font=16) {
@@ -90,7 +91,30 @@ namespace ProBoo {
                 VerticalContentAlignment=longText?VerticalAlignment.Top:VerticalAlignment.Center,
                 VerticalScrollBarVisibility=longText?ScrollBarVisibility.Auto:ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden,IsUndoEnabled=true };
+            var menu=new ContextMenu();
+            Action<string,RoutedUICommand,string> add=(name,command,keys)=>{
+                var item=new MenuItem{Header=name,InputGestureText=keys};
+                // Query the clipboard only after an explicit Paste command.
+                item.Click+=delegate {
+                    try {if(command.CanExecute(null,t))command.Execute(null,t);}
+                    catch(UnauthorizedAccessException){ ClipboardWarning(t); }
+                    catch(System.Runtime.InteropServices.ExternalException){ ClipboardWarning(t); }
+                };
+                menu.Items.Add(item);
+            };
+            add("Undo",ApplicationCommands.Undo,"Ctrl+Z");
+            add("Redo",ApplicationCommands.Redo,"Ctrl+Y");
+            add("Cut",ApplicationCommands.Cut,"Ctrl+X");
+            add("Copy",ApplicationCommands.Copy,"Ctrl+C");
+            add("Paste",ApplicationCommands.Paste,"Ctrl+V");
+            add("Select all",ApplicationCommands.SelectAll,"Ctrl+A");
+            t.ContextMenu=menu;
             AutomationProperties.SetName(t,hint);return t;
+        }
+        static void ClipboardWarning(TextBox field) {
+            var panel=Window.GetWindow(field) as Glass;
+            if(panel!=null)new ChoiceDialog(panel.Host,"Clipboard unavailable","Try the command again after the clipboard becomes available.",null,
+                "Close",null,"\uE77F",false).Run(panel);
         }
         protected static ScrollViewer Scroll(UIElement child) {
             return new ScrollViewer {Content=child,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled, VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
@@ -123,6 +147,7 @@ namespace ProBoo {
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
             WindowStyle=WindowStyle.None;Background=Paint("#091225");
             if(!widget) {
+                if(!host.Testing)Loaded+=delegate { Motion.Enter(Content as UIElement,7,170); };
                 WindowChrome.SetWindowChrome(this,new WindowChrome { CaptionHeight=0,ResizeBorderThickness=new Thickness(6),
                     UseAeroCaptionButtons=false,GlassFrameThickness=new Thickness(0),CornerRadius=new CornerRadius(14) });
             }
@@ -159,6 +184,7 @@ namespace ProBoo {
         protected static string When(Entry e) {
             var time=e.HasTime?"  ·  "+e.TimeText:"";
             if(e.Kind==Kind.Habits) return e.Frequency+time;
+            if(e.Daily)return "Daily"+(e.Date.Date>DateTime.Today?" from "+Day(e.Date):"")+time;
             if(e.Dated) return Day(e.Date)+time;
             return e.Kind==Kind.Notes?"Edited "+Day(e.Updated.ToLocalTime()).ToLowerInvariant():"No due date";
         }

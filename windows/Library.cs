@@ -127,7 +127,7 @@ namespace ProBoo {
                 office?"Work from home   ·   10 AM – 5 PM   ·   "+(kind==Kind.Habits?"Weekday habits during work hours":"One-time tasks at the next available time"):
                 matches.Count+" ideas   ·   Choose + to adjust the time and reminder before saving.";
             if(matches.Count==0) Put(rows,Card(Para("No matching ideas. Try another keyword or clear your search.")));
-            var names=new HashSet<string>(Db.Data.Entries.Where(e=>!e.Deleted && e.Kind==kind && !e.Done).Select(e=>e.Title),StringComparer.OrdinalIgnoreCase);
+            var names=new HashSet<string>(Db.Data.Entries.Where(e=>!e.Deleted && e.Kind==kind && !e.IsDone).Select(e=>e.Title),StringComparer.OrdinalIgnoreCase);
             foreach(var idea in matches.Skip(page*pageSize).Take(pageSize)) {
                 var a=idea;
                 var row=new DockPanel();
@@ -145,6 +145,7 @@ namespace ProBoo {
             Docked(footer,Btn("Next",()=>{if(page+1<pages){page++;Render();}},"\uE76C"),Dock.Right).IsEnabled=page+1<pages;
             Put(footer,Txt("Page "+(page+1)+" of "+pages,13,Soft)).HorizontalAlignment=HorizontalAlignment.Center;
             scroll.ScrollToTop();
+            if(IsVisible && !Host.Testing && !query.IsKeyboardFocusWithin)Motion.Enter(rows,6,150);
         }
         void Pick(Idea idea,bool workday) {
             var draft=idea.Draft(kind,workday,DateTime.Now);

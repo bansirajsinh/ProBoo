@@ -31,9 +31,11 @@ A personal, offline-first Android productivity app for intentional screen time, 
 
 ## ProBoo for Windows 11
 
-[Download the Windows EXE](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.1.0/ProBoo-Windows-v6.1.0.exe) · [Windows release](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.1.0) · [Setup and source](windows/README.md)
+[Download the Windows EXE](https://github.com/bansirajsinh/ProBoo/releases/download/windows-v6.2.0/ProBoo-Windows-v6.2.0.exe) · [Windows release](https://github.com/bansirajsinh/ProBoo/releases/tag/windows-v6.2.0) · [Setup and source](windows/README.md)
 
-Keep notes, tasks and habits in their own local workspace. Pin a list or a single item to your desktop, then create, edit, check off and remove items from the transparent widgets. Windows v6.1.0 adds 185 editable routine ideas and 111 twice-daily readings. Visit **Routine library** in the app or use the book icon on a task or habit widget. Android v6 remains the Latest download.
+Keep notes, tasks and habits in their own local workspace. Pin a list or a single item to your desktop, then create, edit, check off and remove items from the transparent widgets. Windows v6.2.0 adds one-time and daily reminders, a project board, task-linked focus sessions, study cards and an ML experiment log. Use **Projects & study** or press **Ctrl + 4**. Widgets can load at Windows sign-in while the main window stays hidden. Android v6 remains the Latest download.
+
+![Project board with sample tasks](windows/Board.png)
 
 ![ProBoo Windows widgets on a sample background](windows/WidgetsPreview.png)
 

@@ -16,25 +16,47 @@ namespace ProBoo {
         readonly DispatcherTimer debounce=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(460)};
         readonly TextBlock status=Txt("",12,Soft), warning=Txt("",13,Red);
         readonly TextBox title,body;
-        readonly StackPanel options=Col(),dateRow=Row(),week=Row(),priority=Row();
+        readonly StackPanel options=Col(),dateRow=Row(),week=Row(),priority=Row(),repeat=Row();
         readonly Button pin,star;
-        bool dirty,sticky,finished,pm;
-        TextBox clock;
+        bool dirty,sticky,finished,pm,promptPending,committing;
+        readonly Entry original;
+        readonly bool originalPin;
+        readonly string initialClock,initialBody;
+        TextBox clock,project;
         Button ampm,alarm;
+        internal bool IsNote {get{return note;}}
+        internal string ItemId {get{return item.Id;}}
+        internal bool Saving {get{return committing;}}
+        internal void SyncFlags() {
+            if(!note)return;
+            var stored=Db.Data.Get(item.Id);
+            if(stored==null || stored.Deleted || committing)return;
+            item.Star=stored.Star;
+            star.Content=Ico(item.Star?StarOn:StarIcon,17,item.Star?"#FFDB95":Soft);
+            sticky=Db.Data.Find(Kind.Notes,item.Id)!=null;
+            PickColor(pin,sticky);
+        }
         public Editor(Controller host,Entry draft,bool stick):base(host) {
             item=draft;note=item.Kind==Kind.Notes;habit=item.Kind==Kind.Habits;
             sticky=stick || Db.Data.Find(item.Kind,item.Id)!=null;
+            original=item.Copy();originalPin=sticky;
             bool existing=Db.Data.Get(item.Id)!=null;
-            Title=(existing?"Edit ":"New ")+Noun(item.Kind);
+            Title=(existing?"Edit ":"New ")+(item.ReminderOnly?"reminder":Noun(item.Kind));
             Width=Math.Min(610,SystemParameters.WorkArea.Width-28);
-            Height=Math.Min(note?636:692,SystemParameters.WorkArea.Height-24);
+            Height=Math.Min(note?636:item.ReminderOnly?613:730,SystemParameters.WorkArea.Height-24);
             MinWidth=Math.Min(508,Width);MinHeight=Math.Min(420,Height);
-            ShowInTaskbar=false;
+            ShowInTaskbar=note && !host.Testing;
             var root=Ocean();Content=root;
             var page=Put(root,new DockPanel {Margin=new Thickness(25,20,25,22)});
             var top=Docked(page,Gap(new DockPanel(),0,0,0,20),Dock.Top);
             Docked(top,IconButton(CloseIcon,note?"Close and save":"Cancel",Close),Dock.Right);
             if(note) {
+                Docked(top,IconButton("\uE921","Minimize note",()=>WindowState=WindowState.Minimized),Dock.Right);
+                Docked(top,IconButton(Alarm,"Make a reminder from this note",()=>{
+                    if(!FlushNote())return;
+                    if(Db.Data.Get(item.Id)==null){Warn("Write your note first.");return;}
+                    Host.NewReminder(item.Name,item.Body);
+                }),Dock.Right);
                 star=Docked(top,IconButton(item.Star?StarOn:StarIcon,"Star note",()=>{
                     item.Star=!item.Star;star.Content=Ico(item.Star?StarOn:StarIcon,17,item.Star?"#FFDB95":Soft);Dirty();
                 },item.Star?"#FFDB95":Soft),Dock.Right);
@@ -42,14 +64,16 @@ namespace ProBoo {
             Drag(this,Put(top,new Border{Background=Paint(Clear),Child=Row(Ico(Glyph(item.Kind),20,Ink(item.Kind)),Gap(Txt(Title,23,White,true),10))}));
             var bottom=Docked(page,Gap(new DockPanel(),0,16),Dock.Bottom);
             Docked(bottom,Btn(note?"Done":"Save",Submit,Check,true,"Ctrl+S"),Dock.Right);
+            if(!note)Docked(bottom,Gap(Btn("Cancel",Close),0,0,10),Dock.Right);
             pin=Docked(bottom,Btn("Stick on desktop",()=>{sticky=!sticky;PickColor(pin,sticky);Dirty();},PinIcon),Dock.Left);
             PickColor(pin,sticky);pin.ToolTip="Keep this item on the desktop";
             Put(bottom,Gap(status,11,0,8));
             warning.Visibility=Visibility.Collapsed;
             Docked(page,Gap(warning,0,10),Dock.Bottom);
-            title=Input(note?"Note title":habit?"Habit name":"Task title",item.Title);title.FontSize=19;title.FontWeight=FontWeights.SemiBold;
+            title=Input(note?"Note title":habit?"Habit name":item.ReminderOnly?"Reminder title":"Task title",item.Title);title.FontSize=19;title.FontWeight=FontWeights.SemiBold;
             title.MaxLength=250;
             body=Input(note?"Write your note…":"Description (optional)",item.Body,true);
+            initialBody=body.Text;
             body.FontSize=16;body.Padding=new Thickness(16);
             if(note) {
                 Docked(page,Gap(title,0,0,0,14),Dock.Top);
@@ -57,20 +81,31 @@ namespace ProBoo {
                 Put(page,body);
                 title.TextChanged+=delegate {Dirty();};body.TextChanged+=delegate {Dirty();};
                 debounce.Tick+=delegate {debounce.Stop();FlushNote();};
-                Deactivated+=delegate { if(dirty) FlushNote(); };
+                Deactivated+=delegate {
+                    if(finished || promptPending || committing || Host.Quitting)return;
+                    debounce.Stop();
+                    if(dirty)FlushNote();
+                };
+                Closed+=delegate {finished=true;debounce.Stop();};
             } else {
                 var form=Col(title,Gap(body,0,14),Gap(options,0,18));
                 body.Height=94;
                 Put(page,Scroll(form));
                 if(habit) {
                     Put(options,Txt("Repeat on",14,Soft,true));Put(options,Gap(week,0,9));Weekdays();
-                } else {
+                } else if(!item.ReminderOnly) {
+                    project=Input("Project (optional)",item.Project??"");project.MaxLength=80;
+                    Put(options,Gap(project,0,0,0,14));
                     Put(options,Txt("Priority",14,Soft,true));Put(options,Gap(priority,0,9));Priorities();
                 }
-                Put(options,Gap(Txt(habit?"Start date":"Due date",14,Soft,true),0,17));
+                if(!habit) {
+                    Put(options,Gap(repeat,0,item.ReminderOnly?0:13));Repeat();
+                }
+                Put(options,Gap(Txt(habit?"Start date":"Date",14,Soft,true),0,15));
                 Put(options,Gap(dateRow,0,9));Dates();
                 pm=item.Minutes>=720;
                 clock=Input("9:00",((item.Minutes/60+11)%12+1)+":"+(item.Minutes%60).ToString("00"));
+                initialClock=clock.Text;
                 clock.Width=96;clock.MaxLength=5;
                 clock.TextChanged+=delegate {warning.Visibility=Visibility.Collapsed;};
                 title.TextChanged+=delegate {warning.Visibility=Visibility.Collapsed;};
@@ -78,9 +113,10 @@ namespace ProBoo {
                 alarm=Btn("Remind me",()=>{item.Remind=!item.Remind; if(item.Remind) item.HasTime=true; Times();},Alarm);
                 var time=Btn("Set time",()=>{item.HasTime=!item.HasTime;if(!item.HasTime)item.Remind=false;Times();},Clock);
                 time.Tag="time";
-                Put(options,Gap(Row(time,Gap(clock,11),Gap(ampm,8),Gap(alarm,14)),0,18));
+                if(item.ReminderOnly)Put(options,Gap(Row(Txt("Time",14,White,true),Gap(clock,12),Gap(ampm,8),Gap(alarm,14)),0,18));
+                else Put(options,Gap(Row(time,Gap(clock,11),Gap(ampm,8),Gap(alarm,14)),0,18));
                 timeButton=time;Times();
-                Put(options,Gap(Para(habit?"Get a reminder at the selected time on each scheduled day.":
+                Put(options,Gap(Para(item.ReminderOnly?"One alert at the time you choose. Daily reminders repeat until you turn them off.":habit?"Get a reminder at the selected time on each scheduled day.":
                     "Task reminders arrive five minutes before the due time and again when due.",13),0,11));
                 Put(options,Gap(Txt("Keep ProBoo running in the tray for reminders.",12,Dim),0,5));
             }
@@ -91,13 +127,41 @@ namespace ProBoo {
             };
             Closing+=(s,a)=> {
                 debounce.Stop();
-                if(!note || finished || !dirty || Host.Quitting) return;
-                if(!FlushNote() && MessageBox.Show("Discard unsaved changes and keep the last saved version?",
-                    "Note not saved",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
-                    a.Cancel=true;
+                if(finished || Host.Quitting)return;
+                if(promptPending){a.Cancel=true;return;}
+                if(note?FlushNote():!HasEdits()){finished=true;return;}
+                // WPF must finish canceling this close before opening an owned confirmation.
+                a.Cancel=true;promptPending=true;
+                Dispatcher.BeginInvoke(new Action(()=>{
+                    if(!IsVisible || Host.Quitting)return;
+                    var dialog=new ChoiceDialog(Host,note?"Note not saved":"Discard changes?",
+                        note?"Your last saved version will stay in Notes. Keep editing to retry the save.":
+                            "Your changes to this "+Noun(item.Kind)+" haven’t been saved.",
+                        title.Text,"Discard changes","Keep editing","\uE7BA",true);
+                    bool discard=dialog.Run(this);
+                    promptPending=false;
+                    if(discard) { finished=true;Close(); }
+                }));
             };
         }
+        bool HasEdits() {
+            return original.Daily!=item.Daily || (project!=null && project.Text!=(original.Project??"")) || title.Text!=original.Title || body.Text!=initialBody || sticky!=originalPin ||
+                item.Priority!=original.Priority || item.Days!=original.Days || item.Date.Date!=original.Date.Date ||
+                item.Dated!=original.Dated || item.HasTime!=original.HasTime || item.Remind!=original.Remind ||
+                (item.HasTime && (clock.Text!=initialClock || pm!=(original.Minutes>=720)));
+        }
         Button timeButton;
+        void Repeat() {
+            repeat.Children.Clear();
+            Put(repeat,Gap(Txt("Repeat",14,Soft,true),0,0,14));
+            Put(repeat,Tab("Once",!item.Daily,()=>{item.Daily=false;Repeat();Dates();}));
+            Put(repeat,Gap(Tab("Daily",item.Daily,()=>{
+                item.Daily=true;
+                if(!item.Dated){item.Dated=true;item.Date=DateTime.Today;}
+                if(!item.HasTime){item.HasTime=true;item.Remind=true;}
+                Repeat();Dates();Times();
+            }),8));
+        }
         void Times() {
             if(timeButton==null) return;
             bool enabled=habit || item.Dated;
@@ -109,7 +173,7 @@ namespace ProBoo {
             Button pick=null;
             pick=Btn(item.Dated||habit?item.Date.ToString("ddd, MMM d, yyyy"):"Add date",()=>Calendar(pick),DateIcon);
             Put(dateRow,pick);
-            if(!habit && item.Dated)Put(dateRow,Gap(IconButton(CloseIcon,"Remove date",()=>{
+            if(!habit && !item.ReminderOnly && !item.Daily && item.Dated)Put(dateRow,Gap(IconButton(CloseIcon,"Remove date",()=>{
                 item.Dated=item.HasTime=item.Remind=false;Dates();Times();Dirty();
             }),7));
             if(!note) {
@@ -143,7 +207,10 @@ namespace ProBoo {
                 }
                 Put(view,Gap(Btn("Today",()=>{pop.IsOpen=false;ChooseDay(DateTime.Today);}),0,8));
             };
+            if(Motion.Enabled)pop.PopupAnimation=PopupAnimation.Fade;
+            pop.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.Escape){pop.IsOpen=false;e.Handled=true;}};
             render();pop.IsOpen=true;
+            pop.Closed+=delegate {if(anchor.IsVisible)anchor.Focus();};
         }
         void Priorities() {
             priority.Children.Clear();
@@ -169,20 +236,29 @@ namespace ProBoo {
         bool Warn(string message) {warning.Text=message;warning.Visibility=Visibility.Visible;status.Text="";return false;}
         bool Commit() {
             item.Title=title.Text.Trim();item.Body=body.Text;
-            if(!note && item.Title=="")return Warn("Enter a "+Noun(item.Kind)+" name.");
+            if(project!=null)item.Project=project.Text.Trim();
+            if(!note && item.Title=="")return Warn(item.ReminderOnly?"Enter a reminder title.":"Enter a "+Noun(item.Kind)+" name.");
             if(habit && item.Days==0) return Warn("Select at least one weekday.");
             if(!note && item.HasTime) {
                 DateTime parsed;
                 if(!DateTime.TryParseExact(clock.Text.Trim()+(pm?" PM":" AM"),new[]{"h:mm tt","hh:mm tt"},CultureInfo.InvariantCulture,DateTimeStyles.None,out parsed))
                     return Warn("Use a time like 9:30 and select AM or PM.");
                 item.Minutes=parsed.Hour*60+parsed.Minute;
+                if(item.ReminderOnly && item.Remind && item.Daily && item.Due<DateTime.Now && Db.Data.Get(item.Id)==null)
+                    item.Date=DateTime.Today.AddDays(1);
+                if(item.ReminderOnly && item.Remind && !item.Daily && item.Due<DateTime.Now &&
+                    (Db.Data.Get(item.Id)==null || !original.Remind || original.Daily || original.Date!=item.Date || original.Minutes!=item.Minutes))
+                    return Warn("Choose a future time or select Tomorrow.");
             }
-            if(!Host.Try(()=>Db.Change(d=>{ d.Save(item); Controller.SetPin(d,item.Kind,item.Id,sticky); })))
-                return Warn("Could not save. Please try again.");
+            committing=true;
+            try {
+                if(!Host.Try(()=>Db.Change(d=>{ d.Save(item); Controller.SetPin(d,item.Kind,item.Id,sticky); }),true))
+                    return Warn("Couldn’t save. Check free space and try again.");
+            } finally {committing=false;}
             status.Text="Saved";dirty=false;warning.Visibility=Visibility.Collapsed;return true;
         }
         public bool FlushNote() {
-            if(!note || !dirty || finished)return true;
+            if(!note || !dirty || finished || committing)return true;
             if(String.IsNullOrWhiteSpace(title.Text) && String.IsNullOrWhiteSpace(body.Text)) {
                 status.Text="";
                 return Db.Data.Get(item.Id)==null || Warn("This note is empty. Your previous version is safe.");
@@ -191,7 +267,10 @@ namespace ProBoo {
         }
         void Submit() {
             if(note && !dirty && Db.Data.Get(item.Id)==null && !String.IsNullOrWhiteSpace(item.Title)) dirty=true;
+            if(note && !dirty && Db.Data.Get(item.Id)==null){Warn("Write a title or a note before saving.");return;}
             if(note?!FlushNote():!Commit()) return;
+            if(Host.Main.IsVisible && Host.Main.WindowState!=WindowState.Minimized && Host.Main.Shelf==null && Db.Data.Get(item.Id)!=null)
+                Host.Main.Confirm((note?"Note":habit?"Habit":item.ReminderOnly?"Reminder":"Task")+" saved",sticky && !originalPin);
             finished=true;Close();
         }
     }
@@ -200,7 +279,7 @@ namespace ProBoo {
         readonly string shortcut=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),StartupName);
         public Preferences(Controller host,Window owner):base(host) {
             Title="ProBoo settings";Owner=owner;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-            Width=492;Height=Math.Min(593,SystemParameters.WorkArea.Height-18);ResizeMode=ResizeMode.NoResize;
+            Width=496;Height=Math.Min(610,SystemParameters.WorkArea.Height-18);ResizeMode=ResizeMode.NoResize;
             var p=Col();var root=Ocean();Content=root;Put(root,Scroll(Gap(p,26,20,26,22)));
             var header=Put(p,new DockPanel());
             Docked(header,IconButton(CloseIcon,"Close",Close),Dock.Right);
@@ -208,6 +287,7 @@ namespace ProBoo {
             var launch=Btn("Start ProBoo when I sign in",()=>{},Widgets);
             Action display=delegate{
                 bool enabled=File.Exists(shortcut);
+                launch.ToolTip=enabled?"Starts in the tray at sign-in":"Start ProBoo automatically";
                 launch.Content=Row(Ico(enabled?Check:Add,16,Mint),Gap(Txt("Start ProBoo when I sign in",14,White,true),10));
                 PickColor(launch,enabled);
             };
@@ -221,12 +301,12 @@ namespace ProBoo {
                         dynamic shell=Activator.CreateInstance(t);
                         dynamic link=shell.CreateShortcut(shortcut);
                         link.TargetPath=System.Reflection.Assembly.GetExecutingAssembly().Location;
-                        link.Arguments="--tray";link.Description="Restore ProBoo widgets and reminders";link.Save();
+                        link.WorkingDirectory=Path.GetDirectoryName((string)link.TargetPath);link.Arguments="--tray";link.Description="Restore ProBoo widgets and reminders";link.Save();
                     }
                 });display();
             };
             Put(p,Gap(launch,0,24));
-            Put(p,Gap(Para("Restore desktop widgets and reminders at sign-in. Keep the executable in the same folder when this is enabled.",13),0,11));
+            Put(p,Gap(Para("At sign-in, ProBoo starts quietly in the tray, restores your widgets and checks for reminders.",13),0,11));
             Button daily=null;
             Action refreshDaily=()=>{
                 daily.Content=Row(Ico(host.Db.Data.DailyAlerts?Check:Add,16,Mint),Gap(Txt("Daily motivation notifications",14,White,true),10));
@@ -236,14 +316,14 @@ namespace ProBoo {
             daily=Btn("Daily motivation notifications",()=>{host.Update(d=>d.DailyAlerts=!d.DailyAlerts);refreshDaily();});
             refreshDaily();Put(p,Gap(daily,0,18));
             Put(p,Gap(Para("A new reading at 8 AM and 8 PM. Keep ProBoo running in the tray to receive notifications.",13),0,8));
-            Put(p,Gap(Txt("Your desktop",15,White,true),0,21));
+            Put(p,Gap(Txt("Your desktop   ·   "+host.Windows.Count+" widgets",15,White,true),0,21));
             Put(p,Gap(Para("Drag the widget header to move it. Pull the lower-right corner to resize. The × button removes a widget and keeps its items.",13),0,8));
             Put(p,Gap(Btn("Show my widgets",()=>{
                 Close();Host.Main.Hide();foreach(var w in Host.Windows.Values)w.Reveal();
             },Widgets),0,13)).IsEnabled=Host.Windows.Count>0;
             Put(p,Gap(Txt("Saved locally in %LOCALAPPDATA%\\ProBoo",13,Soft),0,23));
             Put(p,Gap(Para("Ctrl+N creates an item. Ctrl+F searches. Ctrl+1, 2 or 3 switches sections.",13),0,7));
-            Put(p,Gap(Row(Txt("ProBoo for Windows  ·  6.1.0",12,Dim),Gap(Btn("Exit ProBoo",()=>{Close();Host.Exit();}),34)),0,24));
+            Put(p,Gap(Row(Txt("ProBoo for Windows  ·  6.2.0",12,Dim),Gap(Btn("Exit ProBoo",()=>{Close();Host.Exit();}),34)),0,24));
         }
     }
 }

@@ -153,16 +153,28 @@ namespace ProBoo {
                 Click(sticky,"Complete "+noun);Verify(db.Data.Get(item.Id).Complete(DateTime.Today),"complete "+noun);
                 Click(sticky,"Undo completion");Verify(!db.Data.Get(item.Id).Complete(DateTime.Today),"undo "+noun);
             }
-            host.ConfirmRemoval=prompt=>false;
+            host.OnDialog=dialog=>{
+                Verify(Has(dialog,name+" edited"),"confirm exact "+noun+" name");
+                Capture(dialog,"Trash"+kind);Click(dialog,"Cancel");
+            };
             Click(sticky,"Move to Trash");Verify(!db.Data.Get(item.Id).Deleted,"cancel "+noun+" deletion");
-            host.ConfirmRemoval=prompt=>prompt.Contains(name+" edited");
+            host.OnDialog=dialog=>Click(dialog,"Move to Trash");
             Click(sticky,"Move to Trash");
             Verify(!host.Windows.ContainsKey(key) && !Has(widget,name+" edited"),"remove from "+noun+" sticky");
+            Verify(host.Notice!=null && host.Notice.Title=="Moved to Trash","widget undo banner "+noun);
+            Click(host.Notice,"Undo");Layout(main);
+            Verify(host.Windows.ContainsKey(key) && !db.Data.Get(item.Id).Deleted,"undo restores widget "+noun);
+            Click(host.Windows[key],"Move to Trash");Click(host.Notice,"Dismiss");
             host.Open(kind);Click(main,"Trash");Click(main,"Restore");
             Verify(Has(widget,name+" edited"),"restore "+noun+" to list widget");
             int index=db.Data.Browse(kind,"All","",DateTime.Today).ToList().FindIndex(a=>a.Id==item.Id);
             Click(widget,"Move to Trash",index);
             Verify(Has(main,name+" edited"),"trashed "+noun+" appears in workspace");
+            Click(host.Notice,"Dismiss");
+            host.OnDialog=dialog=>Click(dialog,"Cancel");
+            Click(main,"Delete permanently");
+            Verify(db.Data.Get(item.Id).Deleted,"cancel permanent deletion "+noun);
+            host.OnDialog=dialog=>{Capture(dialog,"Purge"+kind);Click(dialog,"Delete permanently");};
             Click(main,"Delete permanently");
             Verify(new Store(Path.Combine(folder,"ui")).Data.Get(item.Id)==null,"purge "+noun+" from disk");
         }
@@ -245,7 +257,7 @@ namespace ProBoo {
                 Field(shelf,"Search all 185 ideas").Text="185";
                 var journal=Library.Ideas.Last();
                 Click(shelf,"Add "+journal.Title);edit=host.CurrentEditor;
-                Verify(Field(edit,"Task title").Text==journal.Title && Field(edit,"9:00").Text=="9:30","evening task prefill");
+                Verify(Field(edit,"Task title").Text==journal.Title && Field(edit,"9:00").Text=="9:30","evening task prefill: "+Field(edit,"Task title").Text+" / "+Field(edit,"9:00").Text);
                 Field(edit,"Task title").Text="My evening journal";
                 Field(edit,"9:00").Text="8:40";Click(edit,"Remind me");Click(edit,"Save");
                 var saved=db.Data.Entries.Single(e=>e.Kind==Kind.Tasks);
@@ -293,7 +305,7 @@ namespace ProBoo {
                     d.Save(new Entry{Kind=Kind.Tasks,Title="Organize files"});
                     d.Save(new Entry{Kind=Kind.Habits,Title="Read for 20 minutes",Body="Before work",Date=DateTime.Today.AddDays(-6),HasTime=true});
                 });
-                Capture(main,"Notes");Click(main,"Add Notes widget");
+                Click(main,"Notes");Capture(main,"Notes");Click(main,"Add Notes widget");
                 Field(main,"Search notes").Text="milestone";Verify(!Has(main,"Weekly review"),"search removes other results");
                 Click(main,"Clear search");
                 Click(main,"Tasks");Capture(main,"Tasks");
@@ -350,6 +362,244 @@ namespace ProBoo {
                 Console.WriteLine("WPF controls, editor, live widget and restart tests passed.");
             }
         }
+        static void Surfaces() {
+            string path=Path.Combine(folder,"startup");
+            var db=new Store(path);
+            var now=DateTime.Today.AddHours(11);
+            var task=new Entry {Kind=Kind.Tasks,Title="Prepare for the design review",Dated=true,HasTime=true,Minutes=665,Remind=true};
+            var habit=new Entry {Kind=Kind.Habits,Title="Read a chapter",Dated=true,HasTime=true,Minutes=665,Remind=true};
+            var note=new Entry {Kind=Kind.Notes,Title="Trip ideas",Body="First saved version"};
+            db.Change(d=>{
+                d.Save(note);d.Save(task);d.Save(habit);
+                foreach(Kind kind in Enum.GetValues(typeof(Kind)))Controller.SetPin(d,kind,"",true);
+            });
+            db=new Store(path);
+            using(var host=new Controller(db,true)) {
+                var main=host.Main;
+                main.WindowStartupLocation=WindowStartupLocation.Manual;
+                main.Left=-14500;main.Top=-14500;main.ShowInTaskbar=false;main.ShowActivated=false;
+                host.Start(true);
+                Verify(!main.IsVisible && host.Windows.Count==4 && host.Windows.Values.All(w=>w.IsVisible),"all four widgets without opening workspace");
+                host.Pulse(now);
+                Verify(host.Notice!=null && host.Notice.Title=="Task in 5 minutes" && !host.Notice.ShowActivated,"non-activating advance alert at sign-in");
+                Capture(host.Notice,"Reminder");Click(host.Notice,"Dismiss");host.Pulse(now.AddSeconds(12));
+                Verify(host.Notice==null,"no duplicate advance notification");
+                host.Pulse(now.AddMinutes(5));host.Pulse(now.AddMinutes(5).AddSeconds(12));
+                Verify(host.Notice.Title=="Task due","task notification when due");
+                Click(host.Notice,"Mark done");Layout(main);
+                Verify(db.Data.Get(task.Id).Done && host.Notice.Title=="Time for your habit","queue habit notification after task");
+                Click(host.Notice,"Mark done");Layout(main);
+                Verify(db.Data.Get(habit.Id).Checked(now) && !main.IsVisible,"habit checked from alert without main");
+                host.Pulse(now.Date.AddHours(20));Capture(host.Notice,"Reading");
+                var motivation=Library.Current(now.Date.AddHours(20));
+                Verify(Has(host.Notice,motivation.Display+"\n"+motivation.Credit),"evening motivation reminder");
+                Click(host.Notice,"Dismiss");host.Pulse(now.Date.AddHours(20).AddMinutes(1));
+                Verify(host.Notice==null,"no duplicate motivation");
+                var moved=new Entry{Kind=Kind.Tasks,Title="Reschedule this",Minutes=900,Dated=true,HasTime=true,Remind=true};
+                db.Change(d=>d.Save(moved));host.Pulse(DateTime.Today.AddMinutes(900));
+                Verify(host.Notice!=null,"task due before rescheduling");
+                moved.Minutes+=60;db.Change(d=>d.Save(moved));
+                Verify(host.Notice==null,"remove stale reminder when due time changes");
+                host.ShowMenu();Capture(host.Menu,"QuickMenu");Click(host.Menu,"Open ProBoo");Layout(main);
+                Verify(main.IsVisible && host.Menu==null,"tray menu opens workspace");
+                Click(main,"Settings");Verify(main.SettingsPanel.IsVisible,"settings opens");
+                Click(main.SettingsPanel,"Close");Verify(main.SettingsPanel==null,"settings closes");
+                Click(main,"Edit note");var edit=host.CurrentEditor;
+                Verify(Field(edit,"Write your note…").ContextMenu.Items.Count==6,"themed text menu");
+                Field(edit,"Note title").Clear();Field(edit,"Write your note…").Clear();
+                host.OnDialog=q=>{Capture(q,"NoteWarning");Click(q,"Keep editing");};
+                Click(edit,"Close and save");Layout(main);
+                Verify(edit.IsVisible && db.Data.Get(note.Id).Body=="First saved version","empty note retry preserves saved text");
+                host.OnDialog=q=>Click(q,"Discard changes");
+                Click(edit,"Close and save");Layout(main);
+                Verify(host.CurrentEditor==null && db.Data.Get(note.Id).Title=="Trip ideas","discard empty note retains saved version");
+                Click(main,"Stick on desktop");var pin=db.Data.Find(Kind.Notes,note.Id);
+                host.OnDialog=q=>Click(q,"Move to Trash");
+                Click(main,"Move to Trash");Verify(db.Data.Get(note.Id).Deleted,"move from main");
+                Click(main,"Undo");var restored=db.Data.Find(Kind.Notes,note.Id);
+                Verify(restored!=null && pin.X==restored.X && pin.Y==restored.Y,"undo keeps desktop placement");
+                foreach(var kind in new[]{"Tasks","Habits"}) {
+                    Click(main,kind);string noun=kind=="Tasks"?"task":"habit";
+                    Click(main,"New "+noun);edit=host.CurrentEditor;
+                    var name=Field(edit,kind=="Tasks"?"Task title":"Habit name");name.Text="Pending change";
+                    host.OnDialog=q=>{Capture(q,"Unsaved");Click(q,"Keep editing");};
+                    Click(edit,"Cancel");Layout(main);
+                    Verify(edit.IsVisible && name.Text=="Pending change","keep editing "+noun);
+                    host.OnDialog=q=>Click(q,"Discard changes");
+                    Click(edit,"Cancel");Layout(main);
+                    Verify(host.CurrentEditor==null && !db.Data.Entries.Any(x=>x.Title=="Pending change"),"discard unsaved "+noun);
+                }
+                host.PrepareExit();foreach(var w in host.Windows.Values)w.Dismiss();main.Close();
+            }
+            var saved=new Store(path);
+            Verify(saved.Data.Get(task.Id).Done && saved.Data.Get(habit.Id).Checked(now),"alert actions persist after restart");
+            Console.WriteLine("Glass prompts, sign-in, live alert actions, undo and tray tests passed.");
+        }
+        static void Coding() {
+            string path=Path.Combine(folder,"dev");
+            var db=new Store(path);
+            var task=new Entry{Title="Test the feature pipeline",Project="Churn prediction",Kind=Kind.Tasks,Dated=true,Priority=2};
+            var now=DateTime.UtcNow;
+            db.Change(d=>{
+                d.Save(task);
+                d.Save(new Entry{Kind=Kind.Tasks,Project="Internship",Title="Write the weekly update",Dated=true});
+                d.Save(new Entry{Kind=Kind.Tasks,Project="API",Title="Add a regression test",Started=true});
+                d.Save(new Entry{Kind=Kind.Tasks,Project="Churn prediction",Title="Split the dataset",Done=true});
+                foreach(Kind kind in Enum.GetValues(typeof(Kind)))Controller.SetPin(d,kind,"",true);
+            });
+            using(var host=new Controller(db,true)) {
+                var main=host.Main;Display(main);
+                host.Refresh();
+                var stable=host.Windows["Tasks/"];
+                var card=Children<TextBlock>(stable).First(t=>t.Text==task.Title);
+                for(int i=0;i<4;i++){
+                    Click(main,"New note");
+                    var note=host.CurrentEditor;
+                    Verify(!note.Topmost && note.Owner==null && main.IsEnabled,"modeless note editor");
+                    Field(note,"Note title").Text="Daily review "+i;
+                    Field(note,"Write your note…").Text="Progress log";
+                    Verify(note.FlushNote(),"save while open");
+                    Click(note,"Minimize note");
+                    Verify(note.WindowState==WindowState.Minimized && !note.Topmost,"note stays minimized");
+                    host.Open(null);
+                    Verify(note.WindowState==WindowState.Minimized,"workspace does not reopen a minimized note");
+                    note.WindowState=WindowState.Normal;Layout(note);
+                    Click(note,"Close and save");Layout(main);
+                    Verify(host.CurrentEditor==null && !note.IsVisible,"closed note releases editor");
+                    Click(main,"Edit note");note=host.CurrentEditor;
+                    Field(note,"Write your note…").Text="Final revision "+i;
+                    Click(note,"Close and save");Layout(main);
+                    Verify(db.Data.Entries.Any(e=>e.Body=="Final revision "+i),"close flushes edits");
+                    Verify(!Application.Current.Windows.OfType<Editor>().Any(),"no hidden editor after close");
+                }
+                Verify(Children<TextBlock>(stable).Any(t=>t==card),"note activity never rebuilds task widget");
+                Verify(host.Windows.Count==4 && host.Windows.Values.All(w=>!w.Topmost && !w.ShowActivated),"four passive desktop widgets");
+                Click(main,"Projects & study");var desk=host.Desk;
+                Verify(desk!=null && Has(desk,task.Title),"board lists existing tasks");
+                Capture(desk,"Board");
+                var query=Field(desk,"Search projects and tasks");
+                query.Text="churn";
+                Verify(!Has(desk,"Add a regression test") && Has(desk,task.Title),"filter by project");
+                Click(desk,"Move to In progress");
+                Verify(db.Data.Get(task.Id).Started,"move card between columns");
+                Click(desk,"Move to Done");Verify(db.Data.Get(task.Id).Done,"finish task on board");
+                Click(desk,"Move to In progress",db.Data.Browse(Kind.Tasks,"All","",DateTime.Today)
+                    .Where(t=>t.Project==task.Project && t.Done).ToList().FindIndex(t=>t.Id==task.Id));
+                Verify(!db.Data.Get(task.Id).Done,"reopen task");
+                Click(desk,"25 min");Click(desk,"Focus");
+                Verify(db.Data.Focus.Minutes==25 && db.Data.Focus.TaskId==task.Id,"task-linked focus");
+                Click(desk,"Pause");
+                var paused=new Store(path).Data.Focus;
+                Verify(paused.PausedSeconds>0 && paused.Remaining(now.AddHours(6))==paused.PausedSeconds,"paused timer survives restart");
+                Click(desk,"Resume");
+                Verify(db.Data.Focus.PausedSeconds==0,"focus resumes");
+                var end=db.Data.Focus.UntilUtc;
+                host.UpdateClock(end.AddSeconds(1));Layout(desk);
+                Verify(db.Data.Focus==null && db.Data.MinutesOn(end.ToLocalTime())==25,"one session counted");
+                host.UpdateClock(end.AddMinutes(1));Verify(db.Data.MinutesOn(end.ToLocalTime())==25,"focus total is idempotent");
+                Click(host.Notice,"Take 5 min");
+                Verify(db.Data.Focus.Break && db.Data.Focus.Minutes==5,"break after focus");
+                host.UpdateClock(db.Data.Focus.UntilUtc.AddSeconds(1));Layout(desk);
+                Verify(host.Notice.Title=="Break complete" && db.Data.MinutesOn(end.ToLocalTime())==25,"break excluded from work minutes");
+                Click(host.Notice,"Dismiss");Click(desk,"Start focus");
+                host.OnDialog=q=>Click(q,"Keep going");Click(desk,"Stop");Verify(db.Data.Focus!=null,"cancel stop");
+                host.OnDialog=q=>Click(q,"Stop session");Click(desk,"Stop");Verify(db.Data.Focus==null,"stop early");
+                Click(desk,"Study cards");Click(desk,"Add 12 practice cards");
+                Verify(db.Data.Records.Count==12 && StudyRecord.AddSamples(db.Data.Copy())==0,"starter cards import once");
+                var hard=db.Data.Records.First().Copy();hard.Grade(1,now);
+                Verify(hard.NextUtc==now.AddHours(6),"hard review interval");
+                Click(desk,"Show answer");Capture(desk,"Study");
+                Click(desk,"Again  ·  10 min");
+                Verify(db.Data.Records.Count(x=>x.NextUtc>DateTime.UtcNow)==1,"review scheduled");
+                Click(desk,"New card");var form=desk.Form;
+                Click(form,"Save");Verify(form.IsVisible,"incomplete study card refused");
+                Field(form,"Question").Text="What is a generator?";
+                Field(form,"Answer").Text="It yields values lazily.";
+                Field(form,"Topic (optional)").Text="Internship";
+                Click(form,"Save");
+                var filter=Field(desk,"Search cards and topics");filter.Text="Internship";
+                Click(desk,"Show answer");Click(desk,"Got it  ·  1 day");
+                Verify(db.Data.Records.Single(r=>r.Topic=="Internship").Level==1,"successful card advances");
+                Click(desk,"Edit study card");form=desk.Form;
+                Field(form,"Answer").Text="A generator yields a sequence on demand.";Click(form,"Save");
+                Verify(db.Data.Records.Single(r=>r.Topic=="Internship").Level==0,"changed answer is due again");
+                host.OnDialog=q=>Click(q,"Move to Trash");Click(desk,"Move to Trash");Click(desk,"Trash");Click(desk,"Restore");
+                Verify(!db.Data.Records.Any(r=>r.Deleted),"restore from study trash");
+                Click(desk,"ML experiments");Click(desk,"Log experiment");form=desk.Form;
+                Field(form,"Model or run name").Text="Baseline";
+                Field(form,"Dataset and validation split").Text="Churn v2 · holdout A";
+                Field(form,"Metric").Text="F1";
+                Field(form,"Score").Text="NaN";Click(form,"Save");Verify(form.IsVisible,"reject non-finite metrics");
+                Field(form,"Score").Text="0.68";Click(form,"Save");
+                Click(desk,"Copy as new run");form=desk.Form;
+                Verify(Field(form,"Score").Text=="","new run requires fresh score");
+                Field(form,"Model or run name").Text="Gradient boosting";
+                Field(form,"Score").Text="0.81";
+                Field(form,"Parameters, observations and next step").Text="Depth 4, 200 trees. Check recall on rare segments.";
+                Click(form,"Save");Capture(desk,"Experiments");
+                var saved=new Store(path).Data;
+                var best=saved.Records.Single(r=>r.Title=="Gradient boosting");
+                Verify(best.Best(saved.Records),"higher-is-better comparison");
+                var different=best.Copy();different.Topic="other split";different.Score=1;
+                Verify(!best.Comparable(different),"different validation set excluded");
+                different.Topic=best.Topic;different.Lower=true;
+                Verify(!best.Comparable(different),"opposite metric direction excluded");
+                different.Lower=false;different.Metric="AUC";Verify(!best.Comparable(different),"unlike metrics excluded");
+                var loss=best.Copy();loss.Lower=true;loss.Score=.6;loss.Metric="Loss";
+                var other=loss.Copy();other.Score=.8;
+                Verify(loss.Best(new[]{loss,other}) && !other.Best(new[]{loss,other}),"lower is better");
+                desk.Close();host.CloseMain();
+                Verify(!main.IsVisible && host.Windows.Values.All(w=>w.IsVisible),"widgets stay after closing workspace");
+                host.PrepareExit();foreach(var w in host.Windows.Values)w.Dismiss();main.Close();
+            }
+            Console.WriteLine("Editor lifetimes, project board, study cards, timers and experiment comparisons passed.");
+        }
+        static void DailyReminders() {
+            var today=DateTime.Today;
+            var path=Path.Combine(folder,"notifications");
+            var db=new Store(path);
+            var reminder=new Entry{Title="Stretch",Kind=Kind.Tasks,Daily=true,Dated=true,HasTime=true,Remind=true,ReminderOnly=true,Minutes=610};
+            db.Change(d=>d.Save(reminder));
+            Verify(!Reminder.Pending(db.Data,today.AddMinutes(605)).Any(),"standalone alerts skip five minute lead");
+            var first=Reminder.Pending(db.Data,today.AddMinutes(610)).Single();
+            Verify(!first.Lead && first.Due==today.AddMinutes(610),"exact reminder time");
+            db.Change(d=>d.Get(reminder.Id).Alert=first.Stamp);
+            Verify(!Reminder.Pending(db.Data,today.AddMinutes(611)).Any(),"no duplicate reminder");
+            db.Change(d=>d.Toggle(reminder.Id,today));
+            var data=new Store(path).Data;
+            Verify(data.Get(reminder.Id).Complete(today) && !data.Get(reminder.Id).Complete(today.AddDays(1)),"daily reset on restart");
+            Verify(!data.Browse(Kind.Tasks,"Open","",today).Any() && data.Browse(Kind.Tasks,"Open","",today.AddDays(1)).Count()==1,"daily returns to open");
+            Verify(data.Browse(Kind.Tasks,"Today","",today.AddDays(3)).Count()==1,"daily appears in future Today list");
+            Verify(Reminder.Pending(data,today.AddDays(1).AddMinutes(610)).Single().Stamp!=first.Stamp,"tomorrow due again");
+            var midnight=new Entry{Title="Late task",Kind=Kind.Tasks,Date=today.AddDays(-1),Dated=true,Daily=true,Minutes=3,HasTime=true,Remind=true};
+            db.Change(d=>{d.Save(midnight);d.Toggle(midnight.Id,today);});
+            var early=Reminder.Pending(db.Data,today.AddDays(1).AddMinutes(-2)).Single();
+            Verify(early.Lead && early.Due==today.AddDays(1).AddMinutes(3),"tomorrow’s advance reminder crosses midnight even after check-in");
+            Verify(Reminder.Pending(db.Data,today.AddDays(1).AddMinutes(3)).Single().Id==midnight.Id,"tomorrow’s daily task fires");
+            using(var host=new Controller(db,true)) {
+                var main=host.Main;Display(main);
+                Click(main,"New reminder");var edit=host.CurrentEditor;
+                Field(edit,"Reminder title").Text="Prepare tomorrow’s work";Click(edit,"Tomorrow");
+                Field(edit,"9:00").Text="8:30";Click(edit,"Daily");
+                Capture(edit,"NewReminder");Click(edit,"Save");
+                var entry=db.Data.Entries.Single(e=>e.Title.Contains("tomorrow"));
+                Verify(entry.Daily && entry.ReminderOnly && entry.Remind && entry.Date==today.AddDays(1),"new daily reminder persisted");
+                Click(main,"Tasks");Field(main,"Search tasks").Text="Prepare";
+                Click(main,"Edit task");edit=host.CurrentEditor;Click(edit,"Once");Click(edit,"Save");
+                var single=new Store(path).Data.Get(entry.Id);
+                Verify(!single.Daily && single.ReminderOnly,"change to once");
+                Verify(!Reminder.Pending(db.Data,single.Date.AddDays(1).AddMinutes(single.Minutes)).Any(n=>n.Id==single.Id),"one-time does not repeat");
+                Click(main,"New task");edit=host.CurrentEditor;
+                Field(edit,"Task title").Text="Build a baseline";Click(edit,"Daily");Click(edit,"Save");
+                Verify(db.Data.Entries.Any(e=>e.Title=="Build a baseline" && e.Remind && e.Daily && e.HasTime),"daily task toggle");
+                Click(main,"Notes");Click(main,"New note");edit=host.CurrentEditor;
+                Field(edit,"Note title").Text="Journal before bed";Click(edit,"Make a reminder from this note");
+                Verify(Field(host.CurrentEditor,"Reminder title").Text=="Journal before bed","note to reminder");
+                Click(host.CurrentEditor,"Cancel");
+                host.PrepareExit();main.Close();
+            }
+            Console.WriteLine("One-time, daily, note-derived, midnight and next-day reminders passed.");
+        }
         [STAThread] public static int Main() {
             output=Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
             folder=Path.Combine(output,"tests-"+Guid.NewGuid().ToString("N"));
@@ -357,9 +607,9 @@ namespace ProBoo {
                 Verify(typeof(Store).Assembly!=typeof(Tests).Assembly,"test the compiled Windows executable");
                 Domain();ContentChecks();
                 var app=Program.BuildApp();
-                Windows();LibraryControls();app.Shutdown();
+                Windows();LibraryControls();Surfaces();Coding();DailyReminders();app.Shutdown();
                 Console.WriteLine("PASS "+checks+" assertions");return 0;
-            } catch(Exception e){Console.WriteLine(e);return 1;}
+            } catch(Exception e){Console.WriteLine(e);Environment.Exit(1);return 1;}
         }
     }
 }

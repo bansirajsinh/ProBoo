@@ -15,9 +15,8 @@ namespace ProBoo {
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr handle,IntPtr after,int x,int y,int w,int h,uint flags);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr handle,int index);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr handle,int index,int style);
-        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr previous,string cls,string name);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr handle,int command);
         readonly StackPanel contents=Col();
         readonly Border background;
         readonly TextBlock count=Txt("",12,White);
@@ -25,7 +24,10 @@ namespace ProBoo {
         readonly string id;
         readonly Kind kind;
         readonly ScrollViewer scroll;
-        bool removing,desktopActive;
+        bool removing;
+        Entry[] displayed;
+        DateTime lastDay;
+        long lastSlot=long.MinValue;
         IntPtr handle;
         public Sticky(Controller host,Pin pin):base(host,true) {
             kind=pin.Kind;id=pin.Item;
@@ -80,28 +82,26 @@ namespace ProBoo {
             grip.DragCompleted+=delegate { SaveBounds(); };
             SourceInitialized+=delegate {
                 handle=new WindowInteropHelper(this).Handle;
-                SetWindowLong(handle,-20,GetWindowLong(handle,-20)|0x80); // WS_EX_TOOLWINDOW
+                SetWindowLong(handle,-20,GetWindowLong(handle,-20)|0x08000080); // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
                 if(!Host.Testing) KeepVisible();
             };
             Loaded+=delegate { if(!Topmost) Bottom(); };
-            Deactivated+=delegate { if(!Topmost && !removing) Bottom(); };
+            // A desktop widget never asks to become the foreground window.
+            SystemParameters.StaticPropertyChanged+=WorkAreaChanged;
+            Closed+=delegate {SystemParameters.StaticPropertyChanged-=WorkAreaChanged;};
             Closing+=(o,e)=>{
                 if(!Host.Quitting && !removing) {
                     e.Cancel=true;Dispatcher.BeginInvoke(new Action(()=>Host.TogglePin(kind,id)));
                 }
             };
         }
-        internal static bool DesktopIsActive() {
-            // Only distinguish the shell desktop from a normal foreground window.
-            var front=GetForegroundWindow();
-            return front!=IntPtr.Zero && (front==GetShellWindow() ||
-                FindWindowEx(front,IntPtr.Zero,"SHELLDLL_DefView",null)!=IntPtr.Zero);
+        void WorkAreaChanged(object sender,System.ComponentModel.PropertyChangedEventArgs e) {
+            if(!Host.Testing && !removing && e.PropertyName=="WorkArea")Dispatcher.BeginInvoke(new Action(KeepVisible));
         }
-        internal void DesktopChanged(bool desktop) {
-            if(Topmost) return;
-            if(desktop && !desktopActive) Reveal();
-            if(!desktop && desktopActive && !IsActive) Bottom();
-            desktopActive=desktop;
+        internal void EnsureDesktop() {
+            if(handle==IntPtr.Zero || removing || !IsIconic(handle))return;
+            ShowWindow(handle,4); // SW_SHOWNOACTIVATE
+            if(!Topmost)Bottom();
         }
         void KeepVisible() {
             var r=new NativeRect();
@@ -133,9 +133,10 @@ namespace ProBoo {
             layer.ToolTip=pin.Above?"Keep on desktop":"Keep above windows";
             shade.ToolTip=pin.Shade?"Use transparent glass":"Add contrast for bright wallpaper";
             background.Background=Paint(pin.Shade?"#AD101013":"#01FFFFFF");
-            contents.Children.Clear();
             if(kind==Kind.Motivation) {
                 var now=DateTime.Now;
+                if(lastSlot==Library.Slot(now))return;
+                lastSlot=Library.Slot(now);contents.Children.Clear();
                 var reading=Library.Current(now);
                 var quote=Put(contents,Gap(Para(reading.Display,18,White),0,4));
                 quote.FontWeight=FontWeights.SemiBold;
@@ -144,6 +145,12 @@ namespace ProBoo {
                 return;
             }
             var all=Db.Data.Browse(kind,"All","",DateTime.Today).Where(e=>id=="" || id==e.Id).ToList();
+            // Skip visually identical content on unrelated saves, timer updates and widget moves.
+            if(lastDay==DateTime.Today && displayed!=null && displayed.Length==all.Count &&
+                displayed.Zip(all,(a,b)=>a.Id==b.Id && a.Updated==b.Updated && a.Star==b.Star &&
+                    a.Done==b.Done && a.Checks.SequenceEqual(b.Checks)).All(match=>match))return;
+            lastDay=DateTime.Today;displayed=all.ToArray();
+            contents.Children.Clear();
             if(all.Count==0) {
                 var b=Btn("New "+Noun(kind),()=>Host.EditItem(kind,null,false),Add);
                 b.Margin=new Thickness(4,16,0,0); Put(contents,b);
@@ -152,21 +159,21 @@ namespace ProBoo {
                 var e=item;
                 var block=Put(contents,Gap(new DockPanel(),0,3,0,12));
                 var tools=Row(IconButton(Edit,"Edit "+Noun(kind),()=>Host.EditItem(kind,e.Id,false),White,28,14),
-                    IconButton(Del,"Move to Trash",()=>Host.Remove(e),White,28,14));
+                    IconButton(Del,"Move to Trash",()=>Host.Remove(e,this),White,28,14));
                 if(id!="") Docked(block,Gap(tools,0,0,0,7),Dock.Bottom);
                 else Docked(block,Gap(tools,6),Dock.Right);
                 if(kind!=Kind.Notes) {
                     bool hit=e.Complete(DateTime.Today);
                     var done=Tick(hit,()=>Host.Update(d=>d.Toggle(e.Id,DateTime.Today)),hit?"Undo completion":"Complete "+Noun(kind),true);
                     done.VerticalAlignment=VerticalAlignment.Top;
-                    done.IsEnabled=kind==Kind.Tasks || e.Scheduled(DateTime.Today) || hit;
+                    done.IsEnabled=kind==Kind.Tasks ? !e.Daily || e.Date.Date<=DateTime.Today : e.Scheduled(DateTime.Today) || hit;
                     Docked(block,Gap(done,0,0,7),Dock.Left);
                 }
                 var text=Put(block,new StackPanel{Cursor=Cursors.Hand,Background=Paint("#01FFFFFF")});
                 text.MouseLeftButtonUp+=(s,a)=>{a.Handled=true;Host.EditItem(kind,e.Id,false);};
                 if(!String.IsNullOrWhiteSpace(e.Title) || id=="") {
                     var name=Put(text,Gap(Txt((e.Star?"★  ":"")+e.Name,id==""?15:20,White,true),0,4));
-                    if(kind==Kind.Tasks && e.Done)name.TextDecorations=TextDecorations.Strikethrough;
+                    if(kind==Kind.Tasks && e.IsDone)name.TextDecorations=TextDecorations.Strikethrough;
                     if(id!="") name.TextWrapping=TextWrapping.Wrap;
                 }
                 if(!String.IsNullOrWhiteSpace(e.Body) && (id!="" || (kind==Kind.Notes && !String.IsNullOrWhiteSpace(e.Title)))) {
@@ -177,7 +184,7 @@ namespace ProBoo {
             }
             count.Text=id!=""?(kind==Kind.Habits?all.First().Streak(DateTime.Today)+" day streak":"Open "+kind):
                 kind==Kind.Notes?all.Count+(all.Count==1?" note":" notes"):
-                kind==Kind.Tasks?all.Count(e=>!e.Done)+" open":
+                kind==Kind.Tasks?all.Count(e=>!e.IsDone)+" open":
                 all.Count(e=>e.Checked(DateTime.Today) && e.Scheduled(DateTime.Today))+" of "+all.Count(e=>e.Scheduled(DateTime.Today))+" today";
         }
     }
